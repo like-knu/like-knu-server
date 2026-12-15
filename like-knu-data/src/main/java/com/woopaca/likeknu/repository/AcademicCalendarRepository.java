@@ -23,6 +23,4 @@ public interface AcademicCalendarRepository extends JpaRepository<AcademicCalend
     List<AcademicCalendar> findBetweenDateLimit4(@Param("start") LocalDate start, @Param("end") LocalDate end);
 
     List<AcademicCalendar> findByStartDateBetween(LocalDate start, LocalDate end);
-
-    List<AcademicCalendar> findByStartDateGreaterThanEqual(LocalDate startDate);
 }

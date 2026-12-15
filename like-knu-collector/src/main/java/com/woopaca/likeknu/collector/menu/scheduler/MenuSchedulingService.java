@@ -1,7 +1,7 @@
 package com.woopaca.likeknu.collector.menu.scheduler;
 
 import com.woopaca.likeknu.collector.menu.MenuCollector;
-import com.woopaca.likeknu.collector.menu.dto.Meal;
+import com.woopaca.likeknu.collector.menu.dto.MealsMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -28,8 +28,7 @@ public class MenuSchedulingService {
 
     private void produceMenus(MenuCollector menuCollector) {
         try {
-            menuCollector.collectMenus()
-                    .forEach(applicationEventPublisher::publishEvent);
+            applicationEventPublisher.publishEvent(new MealsMessage(menuCollector.collectMenus()));
         } catch (RuntimeException e) {
             log.error("식단 수집 실패. collector = {}", menuCollector.getClass().getSimpleName(), e);
         }
