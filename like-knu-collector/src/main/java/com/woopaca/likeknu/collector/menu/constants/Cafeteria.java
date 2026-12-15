@@ -5,8 +5,8 @@ import lombok.Getter;
 @Getter
 public enum Cafeteria implements CafeteriaProxy {
 
-    SINGWAN_STUDENT_CAFETERIA(Campus.SINGWAN, "소담", "16862", 18),
-    SINGWAN_EMPLOYEES_RESTAURANT(Campus.SINGWAN, "늘솜", "16863", 19),
+//    SINGWAN_STUDENT_CAFETERIA(Campus.SINGWAN, "소담", "16862", 18),
+//    SINGWAN_EMPLOYEES_RESTAURANT(Campus.SINGWAN, "늘솜", "16863", 19),
 
     CHEONAN_STUDENT_CAFETERIA(Campus.CHEONAN, "학생식당", "16865", 20),
     CHEONAN_EMPLOYEES_RESTAURANT(Campus.CHEONAN, "직원식당", "16866", 21),
