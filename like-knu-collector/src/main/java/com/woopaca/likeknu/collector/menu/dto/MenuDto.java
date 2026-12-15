@@ -26,9 +26,7 @@ public record MenuDto(LocalDate date, String menu) {
                     .replaceAll("\\s{2,}", " ");
         }
 
-        DateTimeFormatter matchFormatter = findMatchFormatter(date);
-        LocalDate parsedDate = parseDate(date, matchFormatter);
-        return new MenuDto(parsedDate, menu);
+        return new MenuDto(parseDate(date, LocalDate.now()), menu);
     }
 
     private static DateTimeFormatter findMatchFormatter(String date) {
@@ -40,11 +38,13 @@ public record MenuDto(LocalDate date, String menu) {
                 .getValue();
     }
 
-    private static LocalDate parseDate(String date, DateTimeFormatter formatter) {
-        LocalDate parsedDate = LocalDate.parse(date, formatter);
-        LocalDate currentDate = LocalDate.now();
+    static LocalDate parseDate(String date, LocalDate currentDate) {
+        LocalDate parsedDate = LocalDate.parse(date, findMatchFormatter(date));
         if (currentDate.getMonth() == Month.DECEMBER && parsedDate.getMonth() == Month.JANUARY) {
             return parsedDate.withYear(currentDate.getYear() + 1);
+        }
+        if (currentDate.getMonth() == Month.JANUARY && parsedDate.getMonth() == Month.DECEMBER) {
+            return parsedDate.withYear(currentDate.getYear() - 1);
         }
         return parsedDate.withYear(currentDate.getYear());
     }
