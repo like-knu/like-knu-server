@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface AcademicCalendarRepository extends JpaRepository<AcademicCalendar, String> {
@@ -23,4 +24,24 @@ public interface AcademicCalendarRepository extends JpaRepository<AcademicCalend
     List<AcademicCalendar> findBetweenDateLimit4(@Param("start") LocalDate start, @Param("end") LocalDate end);
 
     List<AcademicCalendar> findByStartDateBetween(LocalDate start, LocalDate end);
+
+    @Query("""
+            SELECT ac
+            FROM AcademicCalendar ac
+            WHERE ac.startDate <= :end
+              AND ac.endDate >= :start
+            ORDER BY ac.startDate, ac.endDate DESC, ac.contents
+            """)
+    List<AcademicCalendar> findOverlapping(@Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    /**
+     * 내용에 keyword가 들어 있는 학사일정을 조회한다. %, _는 와일드카드가 아닌 글자로 검색한다.
+     */
+    List<AcademicCalendar> findByContentsContaining(String keyword);
+
+    @Query("SELECT MIN(ac.startDate) FROM AcademicCalendar ac")
+    Optional<LocalDate> findFirstStartDate();
+
+    @Query("SELECT MAX(ac.endDate) FROM AcademicCalendar ac")
+    Optional<LocalDate> findLastEndDate();
 }
