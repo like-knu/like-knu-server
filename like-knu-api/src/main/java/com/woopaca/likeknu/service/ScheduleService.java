@@ -1,13 +1,17 @@
 package com.woopaca.likeknu.service;
 
+import com.woopaca.likeknu.controller.dto.schedule.MonthlyScheduleResponse;
+import com.woopaca.likeknu.controller.dto.schedule.ScheduleDto;
 import com.woopaca.likeknu.controller.dto.schedule.ScheduleListDto;
 import com.woopaca.likeknu.controller.dto.schedule.ScheduleResponse;
+import com.woopaca.likeknu.controller.dto.schedule.ScheduleSearchResponse;
 import com.woopaca.likeknu.entity.AcademicCalendar;
 import com.woopaca.likeknu.repository.AcademicCalendarRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -34,6 +38,50 @@ public class ScheduleService {
         }
 
         return responses;
+    }
+
+    public MonthlyScheduleResponse getMonthlySchedules(YearMonth yearMonth) {
+        List<ScheduleDto> schedules = academicCalendarRepository
+                .findOverlapping(yearMonth.atDay(1), yearMonth.atEndOfMonth())
+                .stream()
+                .map(ScheduleDto::from)
+                .toList();
+
+        YearMonth firstYearMonth = academicCalendarRepository.findFirstStartDate()
+                .map(YearMonth::from)
+                .orElse(null);
+        YearMonth lastYearMonth = academicCalendarRepository.findLastEndDate()
+                .map(YearMonth::from)
+                .orElse(null);
+
+        return new MonthlyScheduleResponse(yearMonth, schedules, firstYearMonth, lastYearMonth);
+    }
+
+    /**
+     * 내용으로 학사일정을 검색한다. 다가오는 일정은 가까운 순, 지난 일정은 최근 순으로 나눠 반환한다.
+     *
+     * @param today 오늘 날짜. 이날 끝나는 일정은 다가오는 일정에 포함한다
+     */
+    public ScheduleSearchResponse searchSchedules(String keyword, LocalDate today) {
+        Map<Boolean, List<AcademicCalendar>> partitioned = academicCalendarRepository
+                .findByContentsContaining(keyword)
+                .stream()
+                .collect(Collectors.partitioningBy(calendar -> !calendar.getEndDate().isBefore(today)));
+
+        List<ScheduleDto> upcoming = partitioned.get(true)
+                .stream()
+                .sorted(Comparator.comparing(AcademicCalendar::getStartDate)
+                        .thenComparing(AcademicCalendar::getEndDate, Comparator.reverseOrder()))
+                .map(ScheduleDto::from)
+                .toList();
+        List<ScheduleDto> past = partitioned.get(false)
+                .stream()
+                .sorted(Comparator.comparing(AcademicCalendar::getEndDate, Comparator.reverseOrder())
+                        .thenComparing(AcademicCalendar::getStartDate, Comparator.reverseOrder()))
+                .map(ScheduleDto::from)
+                .toList();
+
+        return new ScheduleSearchResponse(keyword, upcoming, past);
     }
 
     private List<ScheduleResponse> fetchScheduleResponses(LocalDate startDate, LocalDate endDate) {
