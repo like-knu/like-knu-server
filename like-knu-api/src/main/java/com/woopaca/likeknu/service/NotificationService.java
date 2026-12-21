@@ -25,6 +25,7 @@ import java.util.List;
 public class NotificationService {
 
     private static final int DEFAULT_NOTIFICATION_PAGE_SIZE = 100;
+    private static final Period NOTIFICATION_RETENTION_PERIOD = Period.ofDays(30);
 
     private final DeviceRepository deviceRepository;
     private final NotificationRepository notificationRepository;
@@ -39,15 +40,15 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public List<NotificationListResponse> getNotificationList(String deviceId, Period period, PageDto pageDto) {
-        LocalDateTime fromDate = LocalDate.now().minus(period).atStartOfDay();
+    public List<NotificationListResponse> getNotificationList(String deviceId, PageDto pageDto) {
         PageRequest pageRequest = PageRequest.of(pageDto.getCurrentPage() - 1, DEFAULT_NOTIFICATION_PAGE_SIZE,
                 Sort.by(Sort.Order.desc("notification.notificationDate")));
         Device device = findDevice(deviceId);
 
         Page<DeviceNotification> deviceNotifications = deviceNotificationRepository
-                .findByDeviceAndNotificationDateAfter(device, fromDate, pageRequest);
+                .findByDeviceAndNotificationDateAfter(device, retentionStartDate(), pageRequest);
         pageDto.updateTotalPages(deviceNotifications.getTotalPages());
+        pageDto.updateTotalElements(deviceNotifications.getTotalElements());
         return deviceNotifications.stream()
                 .map(NotificationListResponse::of)
                 .toList();
@@ -71,7 +72,11 @@ public class NotificationService {
     @Transactional(readOnly = true)
     public boolean hasUnread(String deviceId) {
         Device device = findDevice(deviceId);
-        return deviceNotificationRepository.existsByDeviceAndReadFalse(device);
+        return deviceNotificationRepository.existsUnreadByDeviceAndNotificationDateAfter(device, retentionStartDate());
+    }
+
+    private LocalDateTime retentionStartDate() {
+        return LocalDate.now().minus(NOTIFICATION_RETENTION_PERIOD).atStartOfDay();
     }
 
     private Device findDevice(String deviceId) {

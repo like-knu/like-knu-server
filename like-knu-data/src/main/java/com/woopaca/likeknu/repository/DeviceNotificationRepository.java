@@ -28,7 +28,14 @@ public interface DeviceNotificationRepository extends JpaRepository<DeviceNotifi
 
     Optional<DeviceNotification> findByDeviceAndNotification(Device device, Notification notification);
 
-    boolean existsByDeviceAndReadFalse(Device device);
+    @Query("""
+            SELECT COUNT(dn) > 0
+            FROM DeviceNotification dn
+            JOIN dn.notification n
+            WHERE dn.device = :device AND dn.read = false AND n.notificationDate >= :fromDate
+            """)
+    boolean existsUnreadByDeviceAndNotificationDateAfter(@Param("device") Device device,
+                                                         @Param("fromDate") LocalDateTime fromDate);
 
     @Modifying(clearAutomatically = true)
     @Query("""
