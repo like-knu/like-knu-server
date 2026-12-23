@@ -7,14 +7,13 @@ import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.entity.MealAlarm;
 import com.woopaca.likeknu.entity.MealAlarmSend;
 import com.woopaca.likeknu.entity.Menu;
-import com.woopaca.likeknu.external.expo.ExpoPushMessage;
 import com.woopaca.likeknu.repository.MealAlarmRepository;
 import com.woopaca.likeknu.repository.MealAlarmSendRepository;
 import com.woopaca.likeknu.repository.MenuRepository;
-import com.woopaca.likeknu.service.notification.event.PushDispatchEvent;
+import com.woopaca.likeknu.service.notification.PushNotification;
+import com.woopaca.likeknu.service.notification.PushNotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -41,7 +40,7 @@ public class MealPushService {
     private final MealAlarmRepository mealAlarmRepository;
     private final MealAlarmSendRepository mealAlarmSendRepository;
     private final MenuRepository menuRepository;
-    private final ApplicationEventPublisher eventPublisher;
+    private final PushNotificationService pushNotificationService;
 
     @Scheduled(cron = "0 0 11 * * *", zone = SEOUL)
     public void sendLunch() {
@@ -80,26 +79,21 @@ public class MealPushService {
             return;
         }
 
-        List<String> tokens = alarms.stream()
+        List<Device> recipients = alarms.stream()
                 .map(MealAlarm::getDevice)
-                .map(Device::getExpoPushToken)
-                .filter(StringUtils::hasText)
-                .distinct()
+                .filter(device -> StringUtils.hasText(device.getExpoPushToken()))
                 .toList();
-        if (tokens.isEmpty() || !claim(cafeteria, mealType, date, tokens.size())) {
+        if (recipients.isEmpty() || !claim(cafeteria, mealType, date, recipients.size())) {
             return;
         }
 
         String title = String.format("오늘 %s %s 🍚", cafeteria.getCafeteriaName(), mealType.getKorean());
         Map<String, String> data = Map.of(
-                "type", NotificationType.MEAL_MENU.name(),
                 "cafeteriaId", cafeteria.getId(),
                 "mealType", mealType.name()
         );
-        List<ExpoPushMessage> messages = tokens.stream()
-                .map(token -> ExpoPushMessage.of(token, title, summary.get(), data))
-                .toList();
-        eventPublisher.publishEvent(new PushDispatchEvent(NotificationType.MEAL_MENU, messages.size(), messages));
+        pushNotificationService.pushOnly(
+                PushNotification.ofData(NotificationType.MEAL_MENU, title, summary.get(), data), recipients);
     }
 
     /**

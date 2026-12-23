@@ -14,6 +14,7 @@ import com.woopaca.likeknu.repository.MealAlarmRepository;
 import com.woopaca.likeknu.repository.MealAlarmSendRepository;
 import com.woopaca.likeknu.repository.NotificationRepository;
 import com.woopaca.likeknu.service.notification.InvalidPushTokenCleaner;
+import com.woopaca.likeknu.service.notification.PushNotificationService;
 import com.woopaca.likeknu.service.notification.event.PushDispatchEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,7 +40,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @RecordApplicationEvents
 @DataJpaTest
-@Import({MealAlarmService.class, MealPushService.class, InvalidPushTokenCleaner.class})
+@Import({MealAlarmService.class, MealPushService.class, PushNotificationService.class,
+        InvalidPushTokenCleaner.class})
 class MealAlarmServiceTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 23);

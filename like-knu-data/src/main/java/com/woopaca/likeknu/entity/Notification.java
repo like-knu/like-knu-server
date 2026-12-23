@@ -41,12 +41,16 @@ public class Notification {
     @Column(nullable = false)
     private String notificationUrl;
 
+    /** 알림이 가리키는 대상의 ID. 대상의 종류는 type으로 구분한다. */
+    @Column(name = "target_id", length = 60)
+    private String targetId;
+
     protected Notification() {
     }
 
     @Builder
     public Notification(NotificationType type, String notificationTitle, String notificationBody,
-                        LocalDateTime notificationDate, String notificationUrl) {
+                        LocalDateTime notificationDate, String notificationUrl, String targetId) {
         this.id = String.join("", Domain.NOTIFICATION.toString().toLowerCase(), "_",
                 UUID.randomUUID().toString().replace("-", ""));
         this.type = type;
@@ -54,15 +58,18 @@ public class Notification {
         this.notificationBody = notificationBody;
         this.notificationDate = notificationDate;
         this.notificationUrl = notificationUrl;
+        this.targetId = targetId;
     }
 
-    public static Notification create(NotificationType type, String title, String body, String url) {
+    public static Notification create(NotificationType type, String title, String body, String url,
+                                      String targetId) {
         return Notification.builder()
                 .type(type)
                 .notificationTitle(title)
                 .notificationBody(body)
                 .notificationDate(LocalDateTime.now())
                 .notificationUrl(url == null ? "" : url)
+                .targetId(targetId)
                 .build();
     }
 }

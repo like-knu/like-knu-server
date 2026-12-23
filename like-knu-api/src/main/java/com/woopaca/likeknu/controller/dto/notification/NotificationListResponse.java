@@ -11,16 +11,17 @@ import java.time.format.DateTimeFormatter;
 
 public record NotificationListResponse(String notificationId, NotificationType type, String notificationTitle,
                                        String notificationBody, String notificationDate, String notificationUrl,
-                                       boolean read) {
+                                       String targetId, boolean read) {
 
     @Builder
-    public NotificationListResponse(String notificationId, NotificationType type, String notificationTitle, String notificationBody, String notificationDate, String notificationUrl, boolean read) {
+    public NotificationListResponse(String notificationId, NotificationType type, String notificationTitle, String notificationBody, String notificationDate, String notificationUrl, String targetId, boolean read) {
         this.notificationId = notificationId;
         this.type = type;
         this.notificationTitle = notificationTitle;
         this.notificationBody = notificationBody;
         this.notificationDate = notificationDate;
         this.notificationUrl = notificationUrl;
+        this.targetId = targetId;
         this.read = read;
     }
 
@@ -36,6 +37,7 @@ public record NotificationListResponse(String notificationId, NotificationType t
                 .notificationBody(notification.getNotificationBody())
                 .notificationDate(notificationDate)
                 .notificationUrl(notification.getNotificationUrl())
+                .targetId(notification.getTargetId())
                 .read(deviceNotification.isRead())
                 .build();
     }

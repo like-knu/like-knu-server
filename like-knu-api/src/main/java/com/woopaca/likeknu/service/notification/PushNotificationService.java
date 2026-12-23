@@ -1,6 +1,5 @@
 package com.woopaca.likeknu.service.notification;
 
-import com.woopaca.likeknu.NotificationType;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.entity.DeviceNotification;
 import com.woopaca.likeknu.entity.Notification;
@@ -8,61 +7,78 @@ import com.woopaca.likeknu.external.expo.ExpoPushMessage;
 import com.woopaca.likeknu.repository.DeviceNotificationRepository;
 import com.woopaca.likeknu.repository.NotificationRepository;
 import com.woopaca.likeknu.service.notification.event.PushDispatchEvent;
-import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 알림 도메인을 가리지 않는 공통 푸시 발송 서비스.
- * 새로운 알림 종류(셔틀, 식당 등)가 추가되면 도메인 서비스가 이 publish 메서드만 호출하면 된다.
+ * 알림 종류를 가리지 않는 공통 발송 서비스.
+ * 수신 여부는 알림 종류마다 다르게 설정하므로, 받을 기기는 호출하는 도메인 서비스가 골라서 넘긴다.
  */
-@Slf4j
 @Service
+@RequiredArgsConstructor
 public class PushNotificationService {
 
     private final NotificationRepository notificationRepository;
     private final DeviceNotificationRepository deviceNotificationRepository;
     private final ApplicationEventPublisher eventPublisher;
 
-    public PushNotificationService(NotificationRepository notificationRepository,
-                                   DeviceNotificationRepository deviceNotificationRepository,
-                                   ApplicationEventPublisher eventPublisher) {
-        this.notificationRepository = notificationRepository;
-        this.deviceNotificationRepository = deviceNotificationRepository;
-        this.eventPublisher = eventPublisher;
-    }
-
+    /**
+     * 알림 내역에 저장하고 푸시를 보낸다. 푸시 토큰이 없는 기기도 내역에서는 볼 수 있다.
+     */
     @Transactional
-    public void publish(NotificationType type, String title, String body, String url, List<Device> targets) {
-        List<Device> subscribers = targets.stream()
-                .filter(Device::isTurnOnNotification)
-                .toList();
-        if (subscribers.isEmpty()) {
+    public void publish(PushNotification push, List<Device> recipients) {
+        if (recipients.isEmpty()) {
             return;
         }
 
-        Notification notification = Notification.create(type, title, body, url);
-        notificationRepository.save(notification);
-
-        List<DeviceNotification> deviceNotifications = subscribers.stream()
+        Notification notification = notificationRepository.save(Notification.create(
+                push.type(), push.title(), push.body(), push.url(), push.targetId()));
+        deviceNotificationRepository.saveAll(recipients.stream()
                 .map(device -> DeviceNotification.of(device, notification))
-                .toList();
-        deviceNotificationRepository.saveAll(deviceNotifications);
+                .toList());
 
-        List<ExpoPushMessage> messages = subscribers.stream()
-                .filter(device -> device.getExpoPushToken() != null && !device.getExpoPushToken().isBlank())
-                .map(device -> ExpoPushMessage.of(device.getExpoPushToken(), title, body, Map.of(
-                        "type", type.name(),
-                        "url", url == null ? "" : url,
-                        "notificationId", notification.getId()
-                )))
+        dispatch(push, notification.getId(), recipients);
+    }
+
+    /**
+     * 알림 내역에 저장하지 않고 푸시만 보낸다.
+     */
+    public void pushOnly(PushNotification push, List<Device> recipients) {
+        dispatch(push, null, recipients);
+    }
+
+    private void dispatch(PushNotification push, String notificationId, List<Device> recipients) {
+        Map<String, String> data = createData(push, notificationId);
+        List<ExpoPushMessage> messages = recipients.stream()
+                .map(Device::getExpoPushToken)
+                .filter(StringUtils::hasText)
+                .distinct()
+                .map(token -> ExpoPushMessage.of(token, push.title(), push.body(), data))
                 .toList();
         if (!messages.isEmpty()) {
-            eventPublisher.publishEvent(new PushDispatchEvent(type, messages.size(), messages));
+            eventPublisher.publishEvent(new PushDispatchEvent(push.type(), messages.size(), messages));
         }
+    }
+
+    private Map<String, String> createData(PushNotification push, String notificationId) {
+        Map<String, String> data = new HashMap<>(push.data());
+        data.put("type", push.type().name());
+        if (push.url() != null) {
+            data.put("url", push.url());
+        }
+        if (push.targetId() != null) {
+            data.put("targetId", push.targetId());
+        }
+        if (notificationId != null) {
+            data.put("notificationId", notificationId);
+        }
+        return Map.copyOf(data);
     }
 }

@@ -33,16 +33,16 @@ public class KeywordPushService {
     public void onNewAnnouncementsSaved(NewAnnouncementsSavedEvent event) {
         for (Announcement announcement : event.announcements()) {
             try {
-                List<Device> matched = keywordRepository.findDevicesMatching(
+                List<Device> matched = keywordRepository.findSubscribersMatching(
                         announcement.getAnnouncementTitle(), announcement.getCampus());
-                if (matched.isEmpty()) {
-                    continue;
-                }
                 pushNotificationService.publish(
-                        NotificationType.KEYWORD_MATCH,
-                        KEYWORD_NOTIFICATION_TITLE,
-                        announcement.getAnnouncementTitle(),
-                        announcement.getAnnouncementUrl(),
+                        PushNotification.ofTarget(
+                                NotificationType.KEYWORD_MATCH,
+                                KEYWORD_NOTIFICATION_TITLE,
+                                announcement.getAnnouncementTitle(),
+                                announcement.getAnnouncementUrl(),
+                                announcement.getId()
+                        ),
                         matched
                 );
             } catch (Exception e) {
