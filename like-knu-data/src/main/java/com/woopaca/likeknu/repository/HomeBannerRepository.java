@@ -8,6 +8,6 @@ import java.util.List;
 
 public interface HomeBannerRepository extends JpaRepository<HomeBanner, Long> {
 
-    List<HomeBanner> findAllByActiveTrueAndStartsAtLessThanEqualAndEndsAtGreaterThanEqualOrderByCreatedAtDesc(
+    List<HomeBanner> findAllByActiveTrueAndStartsAtLessThanEqualAndEndsAtGreaterThanEqualOrderByStartsAtDescIdDesc(
             LocalDateTime startBound, LocalDateTime endBound);
 }
