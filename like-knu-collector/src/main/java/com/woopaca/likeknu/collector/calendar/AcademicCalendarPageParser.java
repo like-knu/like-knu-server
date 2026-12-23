@@ -11,7 +11,7 @@ import java.util.List;
 @Component
 public class AcademicCalendarPageParser {
 
-    public List<AcademicCalendarDto> parseAcademicCalendarPage(String pageSource) {
+    public List<AcademicCalendarDto> parseAcademicCalendarPage(String pageSource, int month) {
         Document document = Jsoup.parse(pageSource);
 
         String year = document.selectFirst("input#year").attr("value");
@@ -20,7 +20,7 @@ public class AcademicCalendarPageParser {
                 .map(element -> {
                     String date = element.select("th").text();
                     String contents = element.select("td a.onDate").text();
-                    return AcademicCalendarDto.of(year, date, contents);
+                    return AcademicCalendarDto.of(year, month, date, contents);
                 })
                 .toList();
     }

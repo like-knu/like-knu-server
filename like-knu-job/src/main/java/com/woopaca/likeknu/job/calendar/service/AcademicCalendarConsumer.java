@@ -25,6 +25,6 @@ public class AcademicCalendarConsumer {
                         .endDate(academicCalendar.endDate())
                         .build())
                 .toList();
-        academicCalendarService.updateCalendars(calendarMessages);
+        academicCalendarService.updateCalendars(calendarMessages, calendarsMessage.completeMonths());
     }
 }

@@ -4,12 +4,16 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.Builder;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 
 @Builder
 public record AcademicCalendarDto(@NotBlank LocalDate startDate, @NotBlank LocalDate endDate, @NotBlank String contents) {
 
-    public static AcademicCalendarDto of(String yearValue, String date, String contents) {
+    /**
+     * @param month 조회한 달. 해를 넘기는 일정에는 연도가 표시되지 않아, 시작과 종료 중 어느 쪽이 다른 해인지 구분하는 데 쓴다.
+     */
+    public static AcademicCalendarDto of(String yearValue, int month, String date, String contents) {
         LocalDate startDate;
         LocalDate endDate;
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy.MM.dd");
@@ -23,7 +27,7 @@ public record AcademicCalendarDto(@NotBlank LocalDate startDate, @NotBlank Local
             endDate = LocalDate.parse(String.join(".", yearValue, end), formatter);
 
             if (startDate.isAfter(endDate)) {
-                if (isNextYear(yearValue)) {
+                if (startDate.getMonthValue() > month) {
                     startDate = startDate.minusYears(1);
                 } else {
                     endDate = endDate.plusYears(1);
@@ -40,7 +44,7 @@ public record AcademicCalendarDto(@NotBlank LocalDate startDate, @NotBlank Local
                 .build();
     }
 
-    private static boolean isNextYear(String yearValue) {
-        return LocalDate.now().getYear() + 1 == Integer.parseInt(yearValue);
+    public boolean overlaps(YearMonth yearMonth) {
+        return !startDate.isAfter(yearMonth.atEndOfMonth()) && !endDate.isBefore(yearMonth.atDay(1));
     }
 }
