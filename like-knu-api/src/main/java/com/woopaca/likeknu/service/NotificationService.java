@@ -18,12 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
+import java.time.ZoneId;
 import java.util.List;
 
 @Transactional
 @Service
 public class NotificationService {
 
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final int DEFAULT_NOTIFICATION_PAGE_SIZE = 100;
     private static final Period NOTIFICATION_RETENTION_PERIOD = Period.ofDays(30);
 
@@ -46,7 +48,7 @@ public class NotificationService {
         Device device = findDevice(deviceId);
 
         Page<DeviceNotification> deviceNotifications = deviceNotificationRepository
-                .findByDeviceAndNotificationDateAfter(device, retentionStartDate(), pageRequest);
+                .findVisibleByDevice(device, retentionStartDate(), LocalDateTime.now(SEOUL), pageRequest);
         pageDto.updateTotalPages(deviceNotifications.getTotalPages());
         pageDto.updateTotalElements(deviceNotifications.getTotalElements());
         return deviceNotifications.stream()
@@ -72,7 +74,8 @@ public class NotificationService {
     @Transactional(readOnly = true)
     public boolean hasUnread(String deviceId) {
         Device device = findDevice(deviceId);
-        return deviceNotificationRepository.existsUnreadByDeviceAndNotificationDateAfter(device, retentionStartDate());
+        return deviceNotificationRepository.existsVisibleUnreadByDevice(
+                device, retentionStartDate(), LocalDateTime.now(SEOUL));
     }
 
     private LocalDateTime retentionStartDate() {

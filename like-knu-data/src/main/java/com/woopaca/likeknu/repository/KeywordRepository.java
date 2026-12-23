@@ -24,7 +24,8 @@ public interface KeywordRepository extends JpaRepository<Keyword, String> {
             SELECT DISTINCT k.device
             FROM Keyword k
             WHERE LOCATE(k.keyword, LOWER(:title)) > 0
+              AND k.device.isTurnOnNotification = true
               AND (:campus = com.woopaca.likeknu.Campus.ALL OR k.device.campus = :campus)
             """)
-    List<Device> findDevicesMatching(@Param("title") String title, @Param("campus") Campus campus);
+    List<Device> findSubscribersMatching(@Param("title") String title, @Param("campus") Campus campus);
 }

@@ -1,0 +1,64 @@
+package com.woopaca.likeknu.entity;
+
+import com.woopaca.likeknu.LoungeQuestionDayType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import lombok.Builder;
+import lombok.Getter;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+/**
+ * questionDate가 있으면 그날에만, 없으면 dayType에 맞는 요일에 돌아가며 노출한다.
+ */
+@Getter
+@Table(
+        name = "lounge_question",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_lounge_question_question_date",
+                columnNames = "question_date"
+        )
+)
+@Entity
+public class LoungeQuestion {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "question", nullable = false, length = 60)
+    private String question;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "day_type")
+    private LoungeQuestionDayType dayType;
+
+    @Column(name = "question_date")
+    private LocalDate questionDate;
+
+    @Column(name = "active", nullable = false)
+    private boolean active;
+
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
+
+    protected LoungeQuestion() {
+    }
+
+    @Builder
+    public LoungeQuestion(String question, LoungeQuestionDayType dayType, LocalDate questionDate, boolean active) {
+        this.question = question;
+        this.dayType = dayType;
+        this.questionDate = questionDate;
+        this.active = active;
+        this.createdAt = LocalDateTime.now();
+    }
+}

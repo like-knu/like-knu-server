@@ -29,17 +29,26 @@ public class DeviceNotification {
     @Column(name = "`read`", nullable = false)
     private boolean read;
 
+    /** 푸시도 함께 보냈는지 여부. 알림이 몰려 내역에만 남긴 경우 false */
+    @Column(name = "pushed", nullable = false)
+    private boolean pushed;
+
     protected DeviceNotification() {
     }
 
-    private DeviceNotification(Device device, Notification notification) {
+    private DeviceNotification(Device device, Notification notification, boolean pushed) {
         this.device = device;
         this.notification = notification;
         this.read = false;
+        this.pushed = pushed;
     }
 
     public static DeviceNotification of(Device device, Notification notification) {
-        return new DeviceNotification(device, notification);
+        return new DeviceNotification(device, notification, true);
+    }
+
+    public static DeviceNotification of(Device device, Notification notification, boolean pushed) {
+        return new DeviceNotification(device, notification, pushed);
     }
 
     public void markAsRead() {

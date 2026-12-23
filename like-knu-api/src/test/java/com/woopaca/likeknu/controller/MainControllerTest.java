@@ -17,6 +17,7 @@ import com.woopaca.likeknu.fixture.CityBusFixture;
 import com.woopaca.likeknu.fixture.MealFixture;
 import com.woopaca.likeknu.repository.MainHeaderMessageRepository;
 import com.woopaca.likeknu.service.CityBusService;
+import com.woopaca.likeknu.service.LoungeService;
 import com.woopaca.likeknu.service.MainService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,9 @@ class MainControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @MockBean
+    private LoungeService loungeService;
 
     @MockBean
     MainService mainService;

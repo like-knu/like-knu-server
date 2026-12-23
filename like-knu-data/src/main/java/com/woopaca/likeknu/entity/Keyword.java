@@ -48,7 +48,7 @@ public class Keyword extends BaseEntity {
         String normalized = normalize(keyword);
         if (normalized.length() < MIN_LENGTH || normalized.length() > MAX_LENGTH) {
             throw new IllegalArgumentException(
-                    String.format("키워드는 %d자 이상 %d자 이하여야 합니다.", MIN_LENGTH, MAX_LENGTH));
+                    String.format("키워드는 %d자 이상 %d자 이하여야 해요.", MIN_LENGTH, MAX_LENGTH));
         }
         return new Keyword(device, normalized);
     }

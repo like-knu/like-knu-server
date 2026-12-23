@@ -10,6 +10,7 @@ import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Transactional
 @Service
@@ -26,6 +27,7 @@ public class DeviceService {
         Device device = deviceRepository.findById(deviceId)
                 .orElseGet(deviceRequest::toEntity);
 
+        releaseTokenFromOtherDevices(device, deviceRequest.expoPushToken());
         device.update(deviceRequest.platform(), deviceRequest.campus(), deviceRequest.themeColor(),
                 deviceRequest.favoriteCafeteria(), deviceRequest.modelName(), deviceRequest.osVersion(),
                 deviceRequest.appVersion(), deviceRequest.expoPushToken());
@@ -49,7 +51,18 @@ public class DeviceService {
         String deviceId = tokenRequest.deviceId();
         Device device = deviceRepository.findById(deviceId)
                 .orElseThrow(() -> new BusinessException(String.format("Device not found! [%s]", deviceId)));
+        releaseTokenFromOtherDevices(device, tokenRequest.token());
         device.updateExpoPushToken(tokenRequest.token());
+    }
+
+    /**
+     * 앱을 다시 설치하면 기기 ID는 바뀌어도 푸시 토큰은 그대로일 수 있다. 예전 기기 ID에 토큰이 남으면
+     * 앱에서 끌 수 없는 알림이 계속 가므로 비운다. 토큰은 앱을 켤 때마다 오므로 바뀐 경우에만 실행한다.
+     */
+    private void releaseTokenFromOtherDevices(Device device, String token) {
+        if (StringUtils.hasText(token) && !token.equals(device.getExpoPushToken())) {
+            deviceRepository.clearExpoPushTokenOfOtherDevices(token, device.getId());
+        }
     }
 
     @Transactional(readOnly = true)

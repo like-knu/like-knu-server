@@ -7,12 +7,12 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import java.util.Arrays;
-import java.util.stream.Collectors;
-
 @Slf4j
 @RestControllerAdvice
 public class ExceptionControllerAdvice {
+
+    /** SQL 등 내부 오류 내용이 앱에 보이지 않도록 예상하지 못한 오류에는 항상 이 문구를 보낸다. */
+    private static final String INTERNAL_ERROR_MESSAGE = "잠시 후 다시 시도해 주세요.";
 
     @ExceptionHandler(value = BusinessException.class)
     protected ResponseEntity<String> businessExceptionHandler(BusinessException exception) {
@@ -37,12 +37,8 @@ public class ExceptionControllerAdvice {
 
     @ExceptionHandler(value = Exception.class)
     protected ResponseEntity<String> exceptionHandler(Exception exception) {
-        String message = exception.getMessage();
-        String stackTrace = Arrays.stream(exception.getStackTrace())
-                .map(StackTraceElement::toString)
-                .collect(Collectors.joining(System.lineSeparator()));
         log.error("Exception: {}", exception.getMessage(), exception);
         return ResponseEntity.internalServerError()
-                .body(message);
+                .body(INTERNAL_ERROR_MESSAGE);
     }
 }
