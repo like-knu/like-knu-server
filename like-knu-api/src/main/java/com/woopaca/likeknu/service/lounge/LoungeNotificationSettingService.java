@@ -44,7 +44,7 @@ public class LoungeNotificationSettingService {
         findDevice(deviceId);
         if (authorTokens == null || authorTokens.stream()
                 .anyMatch(token -> token == null || !AUTHOR_TOKEN.matcher(token).matches())) {
-            throw new BusinessException("차단할 사람을 확인할 수 없어요.");
+            throw new BusinessException("차단할 작성자를 확인할 수 없어요.");
         }
 
         Set<String> blocked = loungeBlockRepository.findAllByDeviceId(deviceId).stream()
@@ -56,7 +56,7 @@ public class LoungeNotificationSettingService {
                 .map(token -> new LoungeBlock(deviceId, token))
                 .toList();
         if (blocked.size() + newBlocks.size() > MAX_BLOCKED_AUTHORS) {
-            throw new BusinessException("더 이상 차단할 수 없어요.");
+            throw new BusinessException("차단할 수 있는 인원을 초과했어요.");
         }
         loungeBlockRepository.saveAll(newBlocks);
     }
