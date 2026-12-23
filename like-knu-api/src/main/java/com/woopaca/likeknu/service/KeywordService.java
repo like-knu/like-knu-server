@@ -45,10 +45,10 @@ public class KeywordService {
         }
 
         if (keywordRepository.findByDeviceAndKeyword(device, keyword.getKeyword()).isPresent()) {
-            throw new BusinessException("이미 등록된 키워드입니다.");
+            throw new BusinessException("이미 등록된 키워드예요.");
         }
         if (keywordRepository.countByDevice(device) >= MAX_KEYWORDS_PER_DEVICE) {
-            throw new BusinessException(String.format("키워드는 최대 %d개까지 등록할 수 있습니다.", MAX_KEYWORDS_PER_DEVICE));
+            throw new BusinessException(String.format("키워드는 최대 %d개까지 등록할 수 있어요.", MAX_KEYWORDS_PER_DEVICE));
         }
 
         keywordRepository.save(keyword);
@@ -58,7 +58,7 @@ public class KeywordService {
         Device device = findDevice(deviceId);
         String normalized = Keyword.normalize(keyword);
         Keyword target = keywordRepository.findByDeviceAndKeyword(device, normalized)
-                .orElseThrow(() -> new BusinessException("등록되지 않은 키워드입니다."));
+                .orElseThrow(() -> new BusinessException("등록되지 않은 키워드예요."));
         keywordRepository.delete(target);
     }
 
