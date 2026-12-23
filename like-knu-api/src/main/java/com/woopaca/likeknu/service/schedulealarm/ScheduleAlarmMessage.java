@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Collectors;
+import java.util.StringJoiner;
 
 /**
  * 학사일정 알림의 제목과 본문을 만든다.
@@ -16,6 +16,8 @@ record ScheduleAlarmMessage(String title, String body) {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("M월 d일(E)", Locale.KOREAN);
     private static final int MAX_LISTED = 3;
+    /** notification.notification_body 컬럼의 길이 */
+    private static final int MAX_BODY_LENGTH = 150;
 
     static ScheduleAlarmMessage of(ScheduleAlarmTiming timing, List<AcademicCalendar> calendars) {
         AcademicCalendar first = calendars.get(0);
@@ -28,11 +30,22 @@ record ScheduleAlarmMessage(String title, String body) {
         String title = timing == ScheduleAlarmTiming.LAST_DAY
                 ? String.format("오늘은 %s의 마지막 날이에요", name)
                 : String.format("%s %s이 시작돼요", whenOf(timing), name);
-        String body = calendars.stream()
-                .limit(MAX_LISTED)
-                .map(calendar -> String.format("%s %s", nameOf(calendar), periodOf(calendar)))
-                .collect(Collectors.joining("\n"));
-        return new ScheduleAlarmMessage(title, body);
+        return new ScheduleAlarmMessage(title, listOf(calendars));
+    }
+
+    /**
+     * 일정을 한 줄에 하나씩 나열한다. 길이를 넘으면 중간에서 자르지 않고 들어가는 일정까지만 넣는다.
+     */
+    private static String listOf(List<AcademicCalendar> calendars) {
+        StringJoiner body = new StringJoiner("\n");
+        for (AcademicCalendar calendar : calendars.subList(0, Math.min(calendars.size(), MAX_LISTED))) {
+            String line = String.format("%s %s", nameOf(calendar), periodOf(calendar));
+            if (body.length() + 1 + line.length() > MAX_BODY_LENGTH) {
+                break;
+            }
+            body.add(line);
+        }
+        return body.toString();
     }
 
     private static String singleTitle(ScheduleAlarmTiming timing, AcademicCalendar calendar) {

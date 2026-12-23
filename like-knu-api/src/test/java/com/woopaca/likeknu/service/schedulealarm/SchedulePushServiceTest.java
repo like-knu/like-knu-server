@@ -159,6 +159,25 @@ class SchedulePushServiceTest {
                 .isEqualTo("1학기 신·편입생 수강신청 2월 11일(목) ~ 2월 16일(화)\n1학기 재학생 등록 2월 11일(목) ~ 2월 17일(수)");
     }
 
+    @DisplayName("본문이 알림 내역에 저장할 수 있는 길이를 넘으면 들어가는 일정까지만 나열한다")
+    @Test
+    void limitsBodyLength() {
+        LocalDate start = LocalDate.of(2026, 12, 21);
+        LocalDate end = LocalDate.of(2026, 12, 31);
+        for (String prefix : List.of("가", "나", "다")) {
+            saveCalendar(prefix.repeat(26) + "수강신청", start, end);
+        }
+        subscribe("device", DAY_BEFORE);
+
+        schedulePushService.send(DAY_BEFORE, start.minusDays(1));
+
+        assertThat(messages()).hasSize(1);
+        assertThat(messages().get(0).title()).contains("외 2개 일정");
+        assertThat(messages().get(0).body()).hasSizeLessThanOrEqualTo(150);
+        assertThat(messages().get(0).body().lines()).hasSize(2)
+                .allSatisfy(line -> assertThat(line).endsWith("12월 21일(월) ~ 12월 31일(목)"));
+    }
+
     @DisplayName("하루짜리 일정은 기간 대신 일정이 있다고 알린다")
     @Test
     void singleDayCalendar() {
