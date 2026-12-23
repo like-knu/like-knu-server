@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 
 @Service
 public class MenuRatingService {
@@ -31,40 +30,44 @@ public class MenuRatingService {
         this.menuRepository = menuRepository;
     }
 
+    /** 앱을 처음 켠 직후처럼 아직 등록되지 않은 기기에는 내 별점 없이 평균만 보여준다. */
     public MenuRatingStatusResponse getMenuRatingStatus(String menuId, String deviceId) {
-        Device device = findDevice(deviceId);
-        Menu menu = findMenu(menuId);
-
-        List<MenuRating> ratings = menuRatingRepository.findByMenu(menu);
-        double averageRating = ratings.stream()
-                .mapToInt(MenuRating::getRating)
-                .average()
-                .orElse(0.0);
-        Integer ownRating = ratings.stream()
-                .filter(rating -> rating.getDevice().equals(device))
-                .findAny()
-                .map(MenuRating::getRating)
-                .orElse(null);
-        return new MenuRatingStatusResponse(averageRating, ratings.size(), ownRating);
+        return toStatus(findMenu(menuId), deviceId);
     }
 
+    /** 별점을 저장한다. 같은 요청이 여러 번 들어와도 결과가 같다. */
     @Transactional
     public MenuRatingStatusResponse updateRating(String menuId, String deviceId, int rating) {
-        if (rating < MIN_RATING || rating > MAX_RATING) {
-            throw new BusinessException(String.format("rating must be between %d and %d", MIN_RATING, MAX_RATING));
-        }
-
-        Device device = findDevice(deviceId);
+        validateRating(rating);
+        Device device = lockDevice(deviceId);
         Menu menu = findMenu(menuId);
 
-        Optional<MenuRating> ownRating = menuRatingRepository.findByMenuAndDevice(menu, device);
-        ownRating.ifPresentOrElse(existing -> toggleOrChange(existing, rating),
-                () -> menuRatingRepository.save(MenuRating.builder()
-                        .rating(rating)
-                        .menu(menu)
-                        .device(device)
-                        .build()));
-        return getMenuRatingStatus(menuId, deviceId);
+        menuRatingRepository.findByMenuAndDevice(menu, device)
+                .ifPresentOrElse(existing -> existing.changeRating(rating), () -> saveRating(menu, device, rating));
+        return toStatus(menu, deviceId);
+    }
+
+    /** 별점을 취소한다. 이미 취소했으면 그대로 둔다. */
+    @Transactional
+    public MenuRatingStatusResponse deleteRating(String menuId, String deviceId) {
+        Device device = lockDevice(deviceId);
+        Menu menu = findMenu(menuId);
+
+        menuRatingRepository.findByMenuAndDevice(menu, device)
+                .ifPresent(menuRatingRepository::delete);
+        return toStatus(menu, deviceId);
+    }
+
+    /** 별점을 저장하되, 이미 준 별점과 같으면 취소한다. 저장과 취소를 구분해 보내지 않는 이전 버전 앱에서 쓴다. */
+    @Transactional
+    public MenuRatingStatusResponse toggleRating(String menuId, String deviceId, int rating) {
+        validateRating(rating);
+        Device device = lockDevice(deviceId);
+        Menu menu = findMenu(menuId);
+
+        menuRatingRepository.findByMenuAndDevice(menu, device)
+                .ifPresentOrElse(existing -> toggleOrChange(existing, rating), () -> saveRating(menu, device, rating));
+        return toStatus(menu, deviceId);
     }
 
     private void toggleOrChange(MenuRating existing, int rating) {
@@ -75,8 +78,40 @@ public class MenuRatingService {
         existing.changeRating(rating);
     }
 
-    private Device findDevice(String deviceId) {
-        return deviceRepository.findById(deviceId)
+    private void saveRating(Menu menu, Device device, int rating) {
+        menuRatingRepository.save(MenuRating.builder()
+                .rating(rating)
+                .menu(menu)
+                .device(device)
+                .build());
+    }
+
+    private MenuRatingStatusResponse toStatus(Menu menu, String deviceId) {
+        List<MenuRating> ratings = menuRatingRepository.findByMenu(menu);
+        double averageRating = ratings.stream()
+                .mapToInt(MenuRating::getRating)
+                .average()
+                .orElse(0.0);
+        Integer ownRating = ratings.stream()
+                .filter(rating -> rating.getDevice().getId().equals(deviceId))
+                .findAny()
+                .map(MenuRating::getRating)
+                .orElse(null);
+        return new MenuRatingStatusResponse(averageRating, ratings.size(), ownRating);
+    }
+
+    private void validateRating(int rating) {
+        if (rating < MIN_RATING || rating > MAX_RATING) {
+            throw new BusinessException(String.format("별점은 %d점부터 %d점까지 줄 수 있어요.", MIN_RATING, MAX_RATING));
+        }
+    }
+
+    /**
+     * 같은 기기의 별점 요청이 겹치면 이미 지운 별점을 또 지우거나 같은 별점을 두 번 저장하려다 실패하므로 차례로 처리한다.
+     * 앞 요청의 결과를 읽을 수 있도록 트랜잭션에서 가장 먼저 호출해야 한다.
+     */
+    private Device lockDevice(String deviceId) {
+        return deviceRepository.findByIdForUpdate(deviceId)
                 .orElseThrow(() -> new BusinessException(String.format("device does not exist [%s]", deviceId)));
     }
 
