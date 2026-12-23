@@ -91,7 +91,7 @@ public class MainService {
     public List<HomeBannerResponse> getActiveHomeBanners() {
         LocalDateTime now = LocalDateTime.now();
         return homeBannerRepository
-                .findAllByActiveTrueAndStartsAtLessThanEqualAndEndsAtGreaterThanEqualOrderByCreatedAtDesc(now, now)
+                .findAllByActiveTrueAndStartsAtLessThanEqualAndEndsAtGreaterThanEqualOrderByStartsAtDescIdDesc(now, now)
                 .stream()
                 .map(HomeBannerResponse::of)
                 .collect(Collectors.toList());
