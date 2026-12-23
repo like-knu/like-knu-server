@@ -39,6 +39,12 @@ public interface AcademicCalendarRepository extends JpaRepository<AcademicCalend
      */
     List<AcademicCalendar> findByContentsContaining(String keyword);
 
+    List<AcademicCalendar> findAllByStartDate(LocalDate startDate);
+
+    List<AcademicCalendar> findAllByEndDate(LocalDate endDate);
+
+    List<AcademicCalendar> findAllByEndDateGreaterThanEqual(LocalDate date);
+
     @Query("SELECT MIN(ac.startDate) FROM AcademicCalendar ac")
     Optional<LocalDate> findFirstStartDate();
 
