@@ -13,4 +13,8 @@ public interface DeviceRepository extends JpaRepository<Device, String> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE Device d SET d.expoPushToken = NULL WHERE d.expoPushToken IN :tokens")
     int clearExpoPushTokens(@Param("tokens") Collection<String> tokens);
+
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE Device d SET d.expoPushToken = NULL WHERE d.expoPushToken = :token AND d.id <> :deviceId")
+    int clearExpoPushTokenOfOtherDevices(@Param("token") String token, @Param("deviceId") String deviceId);
 }
