@@ -140,8 +140,8 @@ class LoungeReplyPushServiceTest {
 
         settingService.changeSetting(AUTHOR, true);
         String token = LoungeIdentityGenerator.generateAuthorToken(FIRST);
-        settingService.blockAuthors(AUTHOR, List.of(token));
-        settingService.blockAuthors(AUTHOR, List.of(token, token));
+        settingService.replaceBlockedAuthors(AUTHOR, List.of(token));
+        settingService.replaceBlockedAuthors(AUTHOR, List.of(token, token));
         assertThat(loungeBlockRepository.findAllByDeviceId(AUTHOR)).hasSize(1);
         reply(FIRST, "차단된 답글");
         assertThat(notifications(AUTHOR)).isEmpty();
@@ -150,10 +150,29 @@ class LoungeReplyPushServiceTest {
         reply(SECOND, "다른 사람 답글");
         assertThat(notifications(AUTHOR)).hasSize(1);
 
-        assertThatThrownBy(() -> settingService.blockAuthors(AUTHOR, List.of("잘못된 값")))
+        assertThatThrownBy(() -> settingService.replaceBlockedAuthors(AUTHOR, List.of("잘못된 값")))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> settingService.blockAuthors("unknown", List.of(token)))
+        assertThatThrownBy(() -> settingService.replaceBlockedAuthors("unknown", List.of(token)))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("차단을 풀면 그 작성자의 답글 알림을 다시 받고, 계속 차단한 작성자는 그대로 남는다")
+    void replacesBlockedAuthors() {
+        String first = LoungeIdentityGenerator.generateAuthorToken(FIRST);
+        String second = LoungeIdentityGenerator.generateAuthorToken(SECOND);
+        settingService.replaceBlockedAuthors(AUTHOR, List.of(first, second));
+
+        settingService.replaceBlockedAuthors(AUTHOR, List.of(second));
+        assertThat(loungeBlockRepository.findAllByDeviceId(AUTHOR)).singleElement()
+                .satisfies(it -> assertThat(it.getAuthorToken()).isEqualTo(second));
+        reply(SECOND, "아직 차단된 답글");
+        assertThat(notifications(AUTHOR)).isEmpty();
+        reply(FIRST, "차단이 풀린 답글");
+        assertThat(notifications(AUTHOR)).hasSize(1);
+
+        settingService.replaceBlockedAuthors(AUTHOR, List.of());
+        assertThat(loungeBlockRepository.findAllByDeviceId(AUTHOR)).isEmpty();
     }
 
     @Test

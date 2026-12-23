@@ -2,7 +2,7 @@ package com.woopaca.likeknu.controller;
 
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.controller.dto.base.ResponseDto;
-import com.woopaca.likeknu.controller.dto.lounge.BlockLoungeAuthorsRequest;
+import com.woopaca.likeknu.controller.dto.lounge.ReplaceBlockedAuthorsRequest;
 import com.woopaca.likeknu.controller.dto.lounge.CreateLoungePostRequest;
 import com.woopaca.likeknu.controller.dto.lounge.CreateLoungeReplyRequest;
 import com.woopaca.likeknu.controller.dto.lounge.CreateLoungeReportRequest;
@@ -126,14 +126,14 @@ public class LoungeController {
         return ResponseDto.of(loungeNotificationSettingService.changeSetting(deviceId, request.turnOn()));
     }
 
-    @PostMapping("/blocks")
-    public ResponseDto<Void> blockAuthors(
-            @RequestBody BlockLoungeAuthorsRequest request,
+    @PutMapping("/blocks")
+    public ResponseDto<Void> replaceBlockedAuthors(
+            @RequestBody ReplaceBlockedAuthorsRequest request,
             @RequestHeader(name = "Device-Id", required = false) String deviceIdHeader
     ) {
         String deviceId = resolveDeviceId(request.deviceId(), deviceIdHeader);
-        loungeNotificationSettingService.blockAuthors(deviceId, request.authorTokens());
-        return ResponseDto.of("차단했어요.");
+        loungeNotificationSettingService.replaceBlockedAuthors(deviceId, request.authorTokens());
+        return ResponseDto.of("차단 목록을 저장했어요.");
     }
 
     private String resolveDeviceId(String explicitDeviceId, String headerDeviceId) {
