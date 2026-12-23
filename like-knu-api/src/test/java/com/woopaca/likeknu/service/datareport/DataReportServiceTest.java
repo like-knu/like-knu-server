@@ -1,0 +1,147 @@
+package com.woopaca.likeknu.service.datareport;
+
+import com.woopaca.likeknu.Campus;
+import com.woopaca.likeknu.DataReportReason;
+import com.woopaca.likeknu.DataReportTargetType;
+import com.woopaca.likeknu.controller.dto.datareport.DataReportRequest;
+import com.woopaca.likeknu.entity.Cafeteria;
+import com.woopaca.likeknu.entity.CampusPlace;
+import com.woopaca.likeknu.entity.DataReport;
+import com.woopaca.likeknu.exception.BusinessException;
+import com.woopaca.likeknu.external.slack.SlackChannels;
+import com.woopaca.likeknu.external.slack.SlackClient;
+import com.woopaca.likeknu.repository.DataReportRepository;
+import com.woopaca.likeknu.repository.CafeteriaRepository;
+import com.woopaca.likeknu.repository.CampusPlaceRepository;
+import com.woopaca.likeknu.repository.DeviceRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class DataReportServiceTest {
+
+    private static final String DEVICE_ID = "device";
+
+    private DataReportService dataReportService;
+
+    @Mock
+    private DataReportRepository dataReportRepository;
+    @Mock
+    private CampusPlaceRepository campusPlaceRepository;
+    @Mock
+    private CafeteriaRepository cafeteriaRepository;
+    @Mock
+    private DeviceRepository deviceRepository;
+    @Mock
+    private SlackClient slackClient;
+
+    @BeforeEach
+    void setUp() {
+        dataReportService = new DataReportService(dataReportRepository, deviceRepository, slackClient,
+                List.of(new CampusPlaceReportTargetFinder(campusPlaceRepository),
+                        new CafeteriaReportTargetFinder(cafeteriaRepository)));
+        when(deviceRepository.existsById(DEVICE_ID)).thenReturn(true);
+        when(campusPlaceRepository.findById(1L)).thenReturn(Optional.of(CampusPlace.builder()
+                .campus(Campus.CHEONAN)
+                .name("학생회관")
+                .build()));
+    }
+
+    @Test
+    @DisplayName("제보를 저장하고 Slack으로 알리며, 내용으로 전체 멘션을 만들 수 없다")
+    void saveAndNotify() {
+        dataReportService.report(DEVICE_ID, request("1", Campus.SINGWAN, " <!channel> 3층으로 옮겼어요 "));
+
+        ArgumentCaptor<DataReport> report = ArgumentCaptor.forClass(DataReport.class);
+        verify(dataReportRepository).save(report.capture());
+        assertThat(report.getValue().getCampus()).isEqualTo(Campus.CHEONAN);
+        assertThat(report.getValue().getTargetName()).isEqualTo("학생회관");
+        assertThat(report.getValue().getContent()).isEqualTo("<!channel> 3층으로 옮겼어요");
+        assertThat(report.getValue().isHandled()).isFalse();
+
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(slackClient).sendMessageAsync(message.capture(), eq(SlackChannels.REPORT));
+        assertThat(message.getValue()).contains("천안캠 학생회관", "이름, 층, 메뉴 등이 달라요", "&lt;!channel&gt;")
+                .doesNotContain("<!channel>");
+    }
+
+    @Test
+    @DisplayName("식당메뉴는 유형만 골라도 보고 있던 날짜와 함께 제보할 수 있다")
+    void reportCafeteria() {
+        when(cafeteriaRepository.findById("cafeteria")).thenReturn(Optional.of(Cafeteria.builder()
+                .campus(Campus.SINGWAN)
+                .cafeteriaName("학생식당")
+                .build()));
+
+        dataReportService.report(DEVICE_ID, new DataReportRequest(DataReportTargetType.CAFETERIA, "cafeteria",
+                "12월 25일(금)", null, DataReportReason.CLOSED, " "));
+
+        ArgumentCaptor<DataReport> report = ArgumentCaptor.forClass(DataReport.class);
+        verify(dataReportRepository).save(report.capture());
+        assertThat(report.getValue().getTargetDetail()).isEqualTo("12월 25일(금)");
+        assertThat(report.getValue().getContent()).isNull();
+
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(slackClient).sendMessageAsync(message.capture(), eq(SlackChannels.REPORT));
+        assertThat(message.getValue()).contains("식당메뉴", "신관캠 학생식당 · 12월 25일(금)", "운영하지 않아요");
+    }
+
+    @Test
+    @DisplayName("대상 없이도 찾는 곳이 없다고 제보할 수 있다")
+    void reportWithoutTarget() {
+        dataReportService.report(DEVICE_ID, request(null, Campus.YESAN, "프린터"));
+
+        verify(dataReportRepository).save(any());
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(slackClient).sendMessageAsync(message.capture(), eq(SlackChannels.REPORT));
+        assertThat(message.getValue()).contains("예산캠 (지도에 없는 곳)");
+    }
+
+    @Test
+    @DisplayName("하루 제한을 넘거나 내용이 잘못되면 저장하지 않는다")
+    void reject() {
+        assertRejected(request(null, Campus.YESAN, "  "), "입력해 주세요");
+        assertRejected(new DataReportRequest(DataReportTargetType.CAMPUS_PLACE, "1", null, null,
+                DataReportReason.ETC, " "), "입력해 주세요");
+        assertRejected(request("1", null, "가".repeat(201)), "200자");
+        assertRejected(request("99", null, "내용"), "제보할 정보를 찾을 수 없어요");
+        assertRejected(request(null, null, "내용"), "캠퍼스");
+
+        when(dataReportRepository.countByDeviceIdAndCreatedAtGreaterThanEqual(eq(DEVICE_ID), any()))
+                .thenReturn(10L);
+        assertRejected(request("1", null, "내용"), "10번");
+
+        verify(dataReportRepository, never()).save(any());
+        verify(slackClient, never()).sendMessageAsync(anyString(), anyString());
+    }
+
+    private void assertRejected(DataReportRequest request, String message) {
+        assertThatThrownBy(() -> dataReportService.report(DEVICE_ID, request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining(message);
+    }
+
+    private DataReportRequest request(String targetId, Campus campus, String content) {
+        return new DataReportRequest(DataReportTargetType.CAMPUS_PLACE, targetId, null, campus, DataReportReason.WRONG_INFO, content);
+    }
+}
