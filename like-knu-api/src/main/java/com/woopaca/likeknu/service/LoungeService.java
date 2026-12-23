@@ -55,7 +55,7 @@ public class LoungeService {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     public static final Duration VISIBLE_WINDOW = Duration.ofHours(24);
     private static final Duration POST_COOLDOWN = Duration.ofSeconds(30);
-    private static final Duration REPLY_COOLDOWN = Duration.ofSeconds(10);
+    private static final Duration REPLY_COOLDOWN = Duration.ofSeconds(3);
     private static final int MAX_POST_LENGTH = 120;
     private static final int MAX_REPLY_LENGTH = 80;
     private static final int HOT_POST_MIN_PARTICIPANTS = 3;

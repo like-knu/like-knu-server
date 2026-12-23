@@ -38,6 +38,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -117,7 +118,7 @@ class LoungeServiceTest {
     }
 
     @Test
-    @DisplayName("원글 30초, 답글 10초 쿨타임이 적용되고 원글 작성자의 답글에는 글쓴이 플래그가 표시된다")
+    @DisplayName("원글 30초, 답글 3초 쿨타임이 적용되고 원글 작성자의 답글에는 글쓴이 플래그가 표시된다")
     void enforcesCooldownsAndMarksPostAuthorOnReply() {
         LocalDateTime now = LocalDateTime.of(2026, 12, 23, 13, 0);
         LoungePostDto post = loungeService.createPostAt("device-1", Campus.SINGWAN, null, "학생회관 지금 줄 긴가요?", now);
@@ -133,9 +134,12 @@ class LoungeServiceTest {
         assertThat(otherReply.isPostAuthor()).isFalse();
         assertThat(otherReply.campus()).isEqualTo("cheonan");
 
-        assertThatThrownBy(() -> loungeService.createReplyAt(post.postId(), "device-2", Campus.CHEONAN, "연속 답글", now.plusSeconds(12)))
+        assertThatThrownBy(() -> loungeService.createReplyAt(post.postId(), "device-2", Campus.CHEONAN, "연속 답글", now.plusSeconds(7)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("초 뒤에 다시 답글을 작성할 수 있어요");
+
+        assertThatCode(() -> loungeService.createReplyAt(post.postId(), "device-2", Campus.CHEONAN, "3초 뒤 답글", now.plusSeconds(8)))
+                .doesNotThrowAnyException();
 
         LoungeReplyDto authorReply = loungeService.createReplyAt(post.postId(), "device-1", Campus.SINGWAN, "감사합니다!", now.plusSeconds(20));
         assertThat(authorReply.isPostAuthor()).isTrue();
