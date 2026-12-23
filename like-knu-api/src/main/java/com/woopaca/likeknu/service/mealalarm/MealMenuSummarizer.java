@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 공백으로 구분된 식단에서 알림에 보여줄 대표 메뉴를 고른다.
@@ -16,9 +17,12 @@ public final class MealMenuSummarizer {
 
     /**
      * 정상 식단으로 보는 최소 메뉴 수.
-     * 운영하지 않는 날에는 메뉴 대신 '운영없음' 같은 짧은 문구가 등록되므로, 문구를 나열하는 대신 개수로 걸러낸다.
+     * 운영하지 않는 날에는 메뉴 대신 '운영없음', '운영 안 함', '휴일' 같은 짧은 문구가 등록되므로 개수로 걸러낸다.
      */
-    private static final int MIN_DISHES = 3;
+    private static final int MIN_DISHES = 4;
+
+    /** '휴일 운영 안 함'처럼 길어서 개수로 걸러지지 않는 문구. 띄어쓰기를 없앤 뒤 비교한다. */
+    private static final Pattern CLOSED_NOTICE = Pattern.compile("운영(없|안|하지|중단)|미운영|미제공|휴무|휴일|휴관|휴업|방학");
 
     /** 거의 매일 나와서 대표 메뉴로 보여줄 필요가 없는 메뉴 */
     private static final Set<String> COMMON_DISHES = Set.of(
@@ -30,7 +34,7 @@ public final class MealMenuSummarizer {
     }
 
     /**
-     * @return 메뉴가 {@value #MIN_DISHES}개 미만이면 빈 값
+     * @return 메뉴가 {@value #MIN_DISHES}개 미만이거나 운영하지 않는다는 문구면 빈 값
      */
     public static Optional<String> summarize(String menus) {
         if (!StringUtils.hasText(menus)) {
@@ -39,7 +43,7 @@ public final class MealMenuSummarizer {
         List<String> dishes = Arrays.stream(menus.strip().split("\\s+"))
                 .distinct()
                 .toList();
-        if (dishes.size() < MIN_DISHES) {
+        if (dishes.size() < MIN_DISHES || CLOSED_NOTICE.matcher(String.join("", dishes)).find()) {
             return Optional.empty();
         }
 
