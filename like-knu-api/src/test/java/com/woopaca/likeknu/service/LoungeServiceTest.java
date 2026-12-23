@@ -13,9 +13,12 @@ import com.woopaca.likeknu.entity.LoungeFilterRule;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.external.slack.SlackChannels;
 import com.woopaca.likeknu.external.slack.SlackClient;
+import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.repository.LoungeFilterRuleRepository;
 import com.woopaca.likeknu.repository.LoungePostRepository;
 import com.woopaca.likeknu.service.lounge.LoungeContentValidator;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,13 +27,16 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @DataJpaTest
 @Import({LoungeService.class, LoungeContentValidator.class})
@@ -46,7 +52,41 @@ class LoungeServiceTest {
     private LoungeFilterRuleRepository loungeFilterRuleRepository;
 
     @MockBean
+    private DeviceRepository deviceRepository;
+
+    @MockBean
     private SlackClient slackClient;
+
+    @BeforeEach
+    void setUp() {
+        when(deviceRepository.existsById(anyString())).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("등록되지 않은 기기는 글, 답글, 반응, 신고를 남길 수 없고 조회만 할 수 있다")
+    void rejectsUnregisteredDevice() {
+        LocalDateTime now = LocalDateTime.now();
+        String fake = "fake-device";
+        when(deviceRepository.existsById(fake)).thenReturn(false);
+        Long postId = loungeService.createPostAt("author-1", Campus.SINGWAN, "학식 줄 길어요", now).postId();
+        Long replyId = loungeService.createReplyAt(postId, "author-1", Campus.SINGWAN, "지금은 괜찮아요", now).replyId();
+
+        List<ThrowingCallable> requests = List.of(
+                () -> loungeService.createPostAt(fake, Campus.SINGWAN, "가짜 글", now),
+                () -> loungeService.createReplyAt(postId, fake, Campus.SINGWAN, "가짜 답글", now),
+                () -> loungeService.toggleReactionAt(postId, fake, LoungeReactionType.LIKE, now),
+                () -> loungeService.reportContent(fake, LoungeReportTargetType.POST, postId, "기타"),
+                () -> loungeService.reportContent(fake, LoungeReportTargetType.REPLY, replyId, "기타")
+        );
+        assertThat(requests).allSatisfy(request -> assertThatThrownBy(request)
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("앱을 다시 실행해 주세요"));
+
+        LoungePostDto post = loungeService.getFeedAt(Campus.SINGWAN, fake, now).posts().get(0);
+        assertThat(post.likeCount()).isZero();
+        assertThat(post.replies()).hasSize(1);
+        assertThat(loungePostRepository.findById(postId).orElseThrow().getReportCount()).isZero();
+    }
 
     @Test
     @DisplayName("작성 후 24시간 이내 글만 피드에 노출되고 24시간이 지난 글은 화면에서 숨겨지되 DB에는 영구 보관된다")

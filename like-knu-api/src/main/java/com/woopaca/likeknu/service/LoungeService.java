@@ -15,6 +15,7 @@ import com.woopaca.likeknu.entity.LoungeReport;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.external.slack.SlackChannels;
 import com.woopaca.likeknu.external.slack.SlackClient;
+import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.repository.LoungePostRepository;
 import com.woopaca.likeknu.repository.LoungeReactionRepository;
 import com.woopaca.likeknu.repository.LoungeReplyRepository;
@@ -50,6 +51,7 @@ public class LoungeService {
     private static final int HOT_POST_MIN_REACTIONS = 3;
     private static final int PREVIEW_LIMIT = 4;
 
+    private final DeviceRepository deviceRepository;
     private final LoungePostRepository loungePostRepository;
     private final LoungeReplyRepository loungeReplyRepository;
     private final LoungeReactionRepository loungeReactionRepository;
@@ -193,6 +195,7 @@ public class LoungeService {
     @Transactional
     LoungePostDto createPostAt(String deviceId, Campus campus, String rawContent, LocalDateTime now) {
         validateDeviceId(deviceId);
+        validateRegisteredDevice(deviceId);
         validateConcreteCampus(campus);
         String content = loungeContentValidator.normalizeAndValidate(rawContent, MAX_POST_LENGTH);
 
@@ -233,6 +236,7 @@ public class LoungeService {
     @Transactional
     LoungeReplyDto createReplyAt(Long postId, String deviceId, Campus campus, String rawContent, LocalDateTime now) {
         validateDeviceId(deviceId);
+        validateRegisteredDevice(deviceId);
         validateConcreteCampus(campus);
         String content = loungeContentValidator.normalizeAndValidate(rawContent, MAX_REPLY_LENGTH);
 
@@ -291,6 +295,7 @@ public class LoungeService {
                 .filter(it -> it.isVisibleSince(since))
                 .orElseThrow(() -> new BusinessException("만료되었거나 삭제된 글이에요."));
 
+        validateRegisteredDevice(deviceId);
         if (post.getDeviceId().equals(deviceId)) {
             throw new BusinessException("내 글에는 반응을 남길 수 없어요.");
         }
@@ -343,6 +348,7 @@ public class LoungeService {
             LoungePost post = loungePostRepository.findByIdForUpdate(targetId)
                     .filter(it -> !it.isDeleted())
                     .orElseThrow(() -> new BusinessException("이미 삭제된 글이에요."));
+            validateRegisteredDevice(reporterDeviceId);
             validateNotReportedYet(targetType, targetId, reporterDeviceId);
             autoHidden = post.registerReport();
             totalReports = post.getReportCount();
@@ -352,6 +358,7 @@ public class LoungeService {
             LoungeReply reply = loungeReplyRepository.findByIdForUpdate(targetId)
                     .filter(it -> !it.isDeleted())
                     .orElseThrow(() -> new BusinessException("이미 삭제된 답글이에요."));
+            validateRegisteredDevice(reporterDeviceId);
             validateNotReportedYet(targetType, targetId, reporterDeviceId);
             autoHidden = reply.registerReport();
             totalReports = reply.getReportCount();
@@ -396,6 +403,17 @@ public class LoungeService {
     private void validateDeviceId(String deviceId) {
         if (!StringUtils.hasText(deviceId) || deviceId.strip().length() > 64) {
             throw new BusinessException("기기 정보를 확인할 수 없어요.");
+        }
+    }
+
+    /**
+     * 임의로 만든 기기 ID로 글, 반응, 신고를 조작하지 못하도록 앱이 등록한 기기인지 확인한다.
+     * 행 잠금을 사용하는 작업에서는 반드시 잠금 이후에 호출한다. 잠금 전에 조회하면 REPEATABLE READ 스냅샷이
+     * 먼저 만들어져, 이후의 중복 확인이 다른 트랜잭션의 결과를 보지 못한다.
+     */
+    private void validateRegisteredDevice(String deviceId) {
+        if (!deviceRepository.existsById(deviceId)) {
+            throw new BusinessException("기기 정보를 확인할 수 없어요. 앱을 다시 실행해 주세요.");
         }
     }
 
