@@ -10,10 +10,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 @Transactional(readOnly = true)
 @Service
@@ -37,35 +37,46 @@ public class LoungeNotificationSettingService {
     }
 
     /**
-     * 앱에 저장된 차단 목록을 서버에 반영한다. 이미 저장한 작성자는 건너뛰므로 전체 목록을 다시 보내도 된다.
+     * 서버의 차단 목록을 앱에 저장된 목록과 똑같이 맞춘다. 앱에서 차단을 푼 작성자는 지운다.
      */
     @Transactional
-    public void blockAuthors(String deviceId, List<String> authorTokens) {
-        findDevice(deviceId);
+    public void replaceBlockedAuthors(String deviceId, List<String> authorTokens) {
         if (authorTokens == null || authorTokens.stream()
                 .anyMatch(token -> token == null || !AUTHOR_TOKEN.matcher(token).matches())) {
             throw new BusinessException("차단할 작성자를 확인할 수 없어요.");
         }
-
-        Set<String> blocked = loungeBlockRepository.findAllByDeviceId(deviceId).stream()
-                .map(LoungeBlock::getAuthorToken)
-                .collect(Collectors.toSet());
-        List<LoungeBlock> newBlocks = authorTokens.stream()
-                .distinct()
-                .filter(token -> !blocked.contains(token))
-                .map(token -> new LoungeBlock(deviceId, token))
-                .toList();
-        if (blocked.size() + newBlocks.size() > MAX_BLOCKED_AUTHORS) {
+        Set<String> requested = new LinkedHashSet<>(authorTokens);
+        if (requested.size() > MAX_BLOCKED_AUTHORS) {
             throw new BusinessException("차단할 수 있는 인원을 초과했어요.");
         }
-        loungeBlockRepository.saveAll(newBlocks);
+
+        // 같은 요청이 겹쳐도 중복으로 저장하지 않도록, 저장된 목록을 조회하기 전에 기기를 먼저 잠근다.
+        validateDeviceId(deviceId);
+        deviceRepository.findByIdForUpdate(deviceId).orElseThrow(this::unknownDevice);
+
+        List<LoungeBlock> saved = loungeBlockRepository.findAllByDeviceId(deviceId);
+        loungeBlockRepository.deleteAll(saved.stream()
+                .filter(block -> !requested.contains(block.getAuthorToken()))
+                .toList());
+
+        saved.stream().map(LoungeBlock::getAuthorToken).forEach(requested::remove);
+        loungeBlockRepository.saveAll(requested.stream()
+                .map(token -> new LoungeBlock(deviceId, token))
+                .toList());
     }
 
     private Device findDevice(String deviceId) {
+        validateDeviceId(deviceId);
+        return deviceRepository.findById(deviceId).orElseThrow(this::unknownDevice);
+    }
+
+    private void validateDeviceId(String deviceId) {
         if (deviceId == null) {
             throw new BusinessException("기기 정보를 확인할 수 없어요.");
         }
-        return deviceRepository.findById(deviceId)
-                .orElseThrow(() -> new BusinessException("기기 정보를 확인할 수 없어요. 앱을 다시 실행해 주세요."));
+    }
+
+    private BusinessException unknownDevice() {
+        return new BusinessException("기기 정보를 확인할 수 없어요. 앱을 다시 실행해 주세요.");
     }
 }
