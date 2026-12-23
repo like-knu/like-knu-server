@@ -24,10 +24,12 @@ public interface DeviceNotificationRepository extends JpaRepository<DeviceNotifi
             FROM DeviceNotification dn
             JOIN FETCH dn.notification n
             WHERE dn.device = :device AND n.notificationDate >= :fromDate
+              AND (n.expiresAt IS NULL OR n.expiresAt > :now)
             """)
-    Page<DeviceNotification> findByDeviceAndNotificationDateAfter(@Param("device") Device device,
-                                                                  @Param("fromDate") LocalDateTime fromDate,
-                                                                  Pageable pageable);
+    Page<DeviceNotification> findVisibleByDevice(@Param("device") Device device,
+                                                 @Param("fromDate") LocalDateTime fromDate,
+                                                 @Param("now") LocalDateTime now,
+                                                 Pageable pageable);
 
     Optional<DeviceNotification> findByDeviceAndNotification(Device device, Notification notification);
 
@@ -36,9 +38,11 @@ public interface DeviceNotificationRepository extends JpaRepository<DeviceNotifi
             FROM DeviceNotification dn
             JOIN dn.notification n
             WHERE dn.device = :device AND dn.read = false AND n.notificationDate >= :fromDate
+              AND (n.expiresAt IS NULL OR n.expiresAt > :now)
             """)
-    boolean existsUnreadByDeviceAndNotificationDateAfter(@Param("device") Device device,
-                                                         @Param("fromDate") LocalDateTime fromDate);
+    boolean existsVisibleUnreadByDevice(@Param("device") Device device,
+                                        @Param("fromDate") LocalDateTime fromDate,
+                                        @Param("now") LocalDateTime now);
 
     @Modifying(clearAutomatically = true)
     @Query("""

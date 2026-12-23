@@ -45,12 +45,17 @@ public class Notification {
     @Column(name = "target_id", length = 60)
     private String targetId;
 
+    /** 이 시각이 지나면 알림 내역에서 보여주지 않는다. null이면 기본 보관 기간을 따른다. */
+    @Column(name = "expires_at")
+    private LocalDateTime expiresAt;
+
     protected Notification() {
     }
 
     @Builder
     public Notification(NotificationType type, String notificationTitle, String notificationBody,
-                        LocalDateTime notificationDate, String notificationUrl, String targetId) {
+                        LocalDateTime notificationDate, String notificationUrl, String targetId,
+                        LocalDateTime expiresAt) {
         this.id = String.join("", Domain.NOTIFICATION.toString().toLowerCase(), "_",
                 UUID.randomUUID().toString().replace("-", ""));
         this.type = type;
@@ -59,10 +64,11 @@ public class Notification {
         this.notificationDate = notificationDate;
         this.notificationUrl = notificationUrl;
         this.targetId = targetId;
+        this.expiresAt = expiresAt;
     }
 
     public static Notification create(NotificationType type, String title, String body, String url,
-                                      String targetId) {
+                                      String targetId, LocalDateTime expiresAt) {
         return Notification.builder()
                 .type(type)
                 .notificationTitle(title)
@@ -70,6 +76,7 @@ public class Notification {
                 .notificationDate(LocalDateTime.now())
                 .notificationUrl(url == null ? "" : url)
                 .targetId(targetId)
+                .expiresAt(expiresAt)
                 .build();
     }
 }

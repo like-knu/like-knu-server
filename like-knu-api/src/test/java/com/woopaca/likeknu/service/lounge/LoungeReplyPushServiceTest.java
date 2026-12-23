@@ -179,6 +179,25 @@ class LoungeReplyPushServiceTest {
         assertThat(notificationRepository.count()).isZero();
     }
 
+    @Test
+    @DisplayName("글이 라운지에서 사라질 시간이 지나면 알림 내역과 안 읽음 표시에서 빠진다")
+    void hidesNotificationsAfterPostExpires() {
+        reply(FIRST, "곧 사라질 답글");
+        assertThat(notifications(AUTHOR)).hasSize(1);
+        assertThat(notificationService.hasUnread(AUTHOR)).isTrue();
+        assertThat(notificationRepository.findAll()).singleElement()
+                .satisfies(it -> assertThat(it.getExpiresAt()).isEqualTo(post.getCreatedAt().plusHours(24)));
+
+        entityManager.getEntityManager()
+                .createQuery("UPDATE Notification n SET n.expiresAt = :past")
+                .setParameter("past", LocalDateTime.now().minusDays(1))
+                .executeUpdate();
+        entityManager.clear();
+
+        assertThat(notifications(AUTHOR)).isEmpty();
+        assertThat(notificationService.hasUnread(AUTHOR)).isFalse();
+    }
+
     private LoungeReply reply(String deviceId, String content) {
         LoungeReply reply = entityManager.persistAndFlush(LoungeReply.builder()
                 .postId(post.getId())
@@ -191,7 +210,7 @@ class LoungeReplyPushServiceTest {
                 .build());
         // 비동기, 새 트랜잭션을 거치지 않고 테스트 데이터를 바로 볼 수 있게 호출한다.
         LoungeReplyPushService target = AopTestUtils.getTargetObject(loungeReplyPushService);
-        target.onReplyCreated(new LoungeReplyCreatedEvent(reply.getId()));
+        target.onReplyCreated(new LoungeReplyCreatedEvent(post.getId(), reply.getId()));
         return reply;
     }
 

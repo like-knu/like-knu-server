@@ -53,7 +53,7 @@ import java.util.stream.Stream;
 public class LoungeService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    private static final Duration VISIBLE_WINDOW = Duration.ofHours(24);
+    public static final Duration VISIBLE_WINDOW = Duration.ofHours(24);
     private static final Duration POST_COOLDOWN = Duration.ofSeconds(30);
     private static final Duration REPLY_COOLDOWN = Duration.ofSeconds(10);
     private static final int MAX_POST_LENGTH = 120;
@@ -306,7 +306,7 @@ public class LoungeService {
                 .createdAt(now)
                 .build());
 
-        eventPublisher.publishEvent(new LoungeReplyCreatedEvent(saved.getId()));
+        eventPublisher.publishEvent(new LoungeReplyCreatedEvent(post.getId(), saved.getId()));
         return LoungeReplyDto.of(saved, post.getDeviceId(), deviceId);
     }
 

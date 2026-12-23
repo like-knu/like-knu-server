@@ -10,6 +10,7 @@ import com.woopaca.likeknu.repository.LoungeBlockRepository;
 import com.woopaca.likeknu.repository.LoungePostRepository;
 import com.woopaca.likeknu.repository.LoungeReplyRepository;
 import com.woopaca.likeknu.repository.NotificationRepository;
+import com.woopaca.likeknu.service.LoungeService;
 import com.woopaca.likeknu.service.lounge.event.LoungeReplyCreatedEvent;
 import com.woopaca.likeknu.service.notification.PushNotification;
 import com.woopaca.likeknu.service.notification.PushNotificationService;
@@ -49,16 +50,19 @@ public class LoungeReplyPushService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @TransactionalEventListener
     public void onReplyCreated(LoungeReplyCreatedEvent event) {
-        LoungeReply reply = loungeReplyRepository.findById(event.replyId())
-                .filter(it -> !it.isDeleted() && !it.isHidden())
-                .orElse(null);
-        if (reply == null) {
-            return;
-        }
-        LoungePost post = loungePostRepository.findById(reply.getPostId())
+        // 글과 답글을 먼저 잠근다. 다른 조회를 먼저 하면 잠금을 기다리는 동안 저장된 내용을 보지 못한다.
+        // - 같은 글의 답글을 하나씩 처리해, 동시에 달려도 푸시가 한 번만 나가게 한다.
+        // - 알림을 저장하는 도중에 삭제되어 알림만 남는 것을 막는다.
+        LoungePost post = loungePostRepository.findByIdForUpdate(event.postId())
                 .filter(it -> !it.isDeleted() && !it.isHidden())
                 .orElse(null);
         if (post == null) {
+            return;
+        }
+        LoungeReply reply = loungeReplyRepository.findByIdForUpdate(event.replyId())
+                .filter(it -> !it.isDeleted() && !it.isHidden())
+                .orElse(null);
+        if (reply == null) {
             return;
         }
 
@@ -77,10 +81,10 @@ public class LoungeReplyPushService {
                 ? "글쓴이가 새 답글을 남겼어요"
                 : "내가 답글을 남긴 글에 새 답글이 달렸어요";
 
-        publish("내 글에 새 답글이 달렸어요", reply, recentlyPushed, recipients.stream()
+        publish("내 글에 새 답글이 달렸어요", post, reply, recentlyPushed, recipients.stream()
                 .filter(device -> device.getId().equals(post.getDeviceId()))
                 .toList());
-        publish(participantTitle, reply, recentlyPushed, recipients.stream()
+        publish(participantTitle, post, reply, recentlyPushed, recipients.stream()
                 .filter(device -> !device.getId().equals(post.getDeviceId()))
                 .toList());
     }
@@ -105,10 +109,13 @@ public class LoungeReplyPushService {
                 .toList();
     }
 
-    private void publish(String title, LoungeReply reply, Set<String> recentlyPushed, List<Device> recipients) {
+    private void publish(String title, LoungePost post, LoungeReply reply, Set<String> recentlyPushed,
+                         List<Device> recipients) {
         String body = String.format("%s: %s", reply.getNickname(), reply.getContent());
         pushNotificationService.publish(
-                PushNotification.ofTarget(NotificationType.LOUNGE_REPLY, title, body, null, reply.getId().toString()),
+                // 글이 라운지에서 사라지면 답글 내용이 담긴 알림도 함께 숨긴다.
+                PushNotification.ofExpiringTarget(NotificationType.LOUNGE_REPLY, title, body,
+                        reply.getId().toString(), post.getCreatedAt().plus(LoungeService.VISIBLE_WINDOW)),
                 recipients,
                 device -> !recentlyPushed.contains(device.getId())
         );

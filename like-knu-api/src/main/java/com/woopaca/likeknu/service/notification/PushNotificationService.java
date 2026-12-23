@@ -48,7 +48,7 @@ public class PushNotificationService {
         }
 
         Notification notification = notificationRepository.save(Notification.create(
-                push.type(), push.title(), push.body(), push.url(), push.targetId()));
+                push.type(), push.title(), push.body(), push.url(), push.targetId(), push.expiresAt()));
         deviceNotificationRepository.saveAll(recipients.stream()
                 .map(device -> DeviceNotification.of(device, notification, shouldPush.test(device)))
                 .toList());

@@ -6,6 +6,10 @@ ALTER TABLE device
 ALTER TABLE device_notification
     ADD COLUMN pushed TINYINT(1) NOT NULL DEFAULT 1;
 
+-- 이 시각이 지나면 알림 내역에서 보여주지 않는다. NULL이면 기본 보관 기간을 따른다.
+ALTER TABLE notification
+    ADD COLUMN expires_at DATETIME NULL;
+
 CREATE INDEX idx_notification_target ON notification (target_id);
 
 -- 차단한 라운지 작성자. 차단한 사람의 답글은 푸시로 보내지 않는다.
