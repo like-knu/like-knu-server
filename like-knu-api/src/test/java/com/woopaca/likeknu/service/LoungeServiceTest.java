@@ -1,0 +1,235 @@
+package com.woopaca.likeknu.service;
+
+import com.woopaca.likeknu.Campus;
+import com.woopaca.likeknu.LoungeFilterRuleType;
+import com.woopaca.likeknu.LoungeReactionType;
+import com.woopaca.likeknu.LoungeReportTargetType;
+import com.woopaca.likeknu.controller.dto.lounge.LoungeFeedResponse;
+import com.woopaca.likeknu.controller.dto.lounge.LoungePostDto;
+import com.woopaca.likeknu.controller.dto.lounge.LoungePreviewResponse;
+import com.woopaca.likeknu.controller.dto.lounge.LoungeReactionStatusResponse;
+import com.woopaca.likeknu.controller.dto.lounge.LoungeReplyDto;
+import com.woopaca.likeknu.entity.LoungeFilterRule;
+import com.woopaca.likeknu.exception.BusinessException;
+import com.woopaca.likeknu.external.slack.SlackChannels;
+import com.woopaca.likeknu.external.slack.SlackClient;
+import com.woopaca.likeknu.repository.LoungeFilterRuleRepository;
+import com.woopaca.likeknu.repository.LoungePostRepository;
+import com.woopaca.likeknu.service.lounge.LoungeContentValidator;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+
+import java.time.LocalDateTime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+@DataJpaTest
+@Import({LoungeService.class, LoungeContentValidator.class})
+class LoungeServiceTest {
+
+    @Autowired
+    private LoungeService loungeService;
+
+    @Autowired
+    private LoungePostRepository loungePostRepository;
+
+    @Autowired
+    private LoungeFilterRuleRepository loungeFilterRuleRepository;
+
+    @MockBean
+    private SlackClient slackClient;
+
+    @Test
+    @DisplayName("작성 후 24시간 이내 글만 피드에 노출되고 24시간이 지난 글은 화면에서 숨겨지되 DB에는 영구 보관된다")
+    void feedShowsOnlyRolling24HoursWhileKeepingExpiredInDb() {
+        LocalDateTime base = LocalDateTime.of(2026, 12, 23, 12, 0);
+        loungeService.createPostAt("device-old", Campus.SINGWAN, "어제 오전 글", base.minusHours(25));
+        LoungePostDto recent = loungeService.createPostAt("device-new", Campus.SINGWAN, "방금 올라온 글", base.minusHours(2));
+
+        LoungeFeedResponse feed = loungeService.getFeedAt(Campus.ALL, "device-new", base);
+
+        assertThat(feed.posts())
+                .extracting(LoungePostDto::postId)
+                .containsExactly(recent.postId());
+        assertThat(loungePostRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("원글 30초, 답글 10초 쿨타임이 적용되고 원글 작성자의 답글에는 글쓴이 플래그가 표시된다")
+    void enforcesCooldownsAndMarksPostAuthorOnReply() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 23, 13, 0);
+        LoungePostDto post = loungeService.createPostAt("device-1", Campus.SINGWAN, "학생회관 지금 줄 긴가요?", now);
+
+        assertThatThrownBy(() -> loungeService.createPostAt("device-1", Campus.SINGWAN, "연속 작성 시도", now.plusSeconds(20)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("초 뒤에 다시 글을 작성할 수 있어요");
+
+        LoungePostDto secondPost = loungeService.createPostAt("device-1", Campus.SINGWAN, "30초 뒤 작성", now.plusSeconds(31));
+        assertThat(secondPost.nickname()).isEqualTo(post.nickname());
+
+        LoungeReplyDto otherReply = loungeService.createReplyAt(post.postId(), "device-2", Campus.CHEONAN, "방금 나왔는데 널널해요!", now.plusSeconds(5));
+        assertThat(otherReply.isPostAuthor()).isFalse();
+        assertThat(otherReply.campus()).isEqualTo("cheonan");
+
+        assertThatThrownBy(() -> loungeService.createReplyAt(post.postId(), "device-2", Campus.CHEONAN, "연속 답글", now.plusSeconds(12)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("초 뒤에 다시 답글을 작성할 수 있어요");
+
+        LoungeReplyDto authorReply = loungeService.createReplyAt(post.postId(), "device-1", Campus.SINGWAN, "감사합니다!", now.plusSeconds(20));
+        assertThat(authorReply.isPostAuthor()).isTrue();
+    }
+
+    @Test
+    @DisplayName("리액션 합계가 3개 이상인 글 중 최다 반응 글이 hotPost로 선정된다")
+    void selectsHotPostWhenReactionsAtLeastThree() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 23, 14, 0);
+        LoungePostDto post = loungeService.createPostAt("author-1", Campus.CHEONAN, "9공 앞 붕어빵 트럭 왔어요", now);
+
+        loungeService.toggleReactionAt(post.postId(), "user-1", LoungeReactionType.LIKE, now.plusMinutes(1));
+        loungeService.toggleReactionAt(post.postId(), "user-2", LoungeReactionType.FIRE, now.plusMinutes(2));
+
+        assertThat(loungeService.getFeedAt(Campus.CHEONAN, "user-1", now.plusMinutes(3)).hotPost()).isNull();
+
+        loungeService.toggleReactionAt(post.postId(), "user-3", LoungeReactionType.FUNNY, now.plusMinutes(4));
+
+        LoungeFeedResponse feed = loungeService.getFeedAt(Campus.CHEONAN, "user-1", now.plusMinutes(5));
+        assertThat(feed.hotPost()).isNotNull();
+        assertThat(feed.hotPost().postId()).isEqualTo(post.postId());
+        assertThat(feed.hotPost().myReactions()).containsExactly("LIKE");
+    }
+
+    @Test
+    @DisplayName("한 사람은 글마다 반응을 하나만 남길 수 있고, 다른 반응을 누르면 바뀌고 같은 반응을 누르면 취소된다")
+    void keepsSingleReactionPerDevice() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 23, 14, 0);
+        Long postId = loungeService.createPostAt("author-1", Campus.CHEONAN, "학식 줄 길어요", now).postId();
+
+        loungeService.toggleReactionAt(postId, "user-1", LoungeReactionType.LIKE, now);
+        loungeService.toggleReactionAt(postId, "user-1", LoungeReactionType.FUNNY, now);
+        LoungeReactionStatusResponse changed = loungeService.toggleReactionAt(postId, "user-1", LoungeReactionType.FIRE, now);
+
+        assertThat(changed.likeCount()).isZero();
+        assertThat(changed.funnyCount()).isZero();
+        assertThat(changed.fireCount()).isEqualTo(1);
+        assertThat(changed.myReactions()).containsExactly("FIRE");
+        LoungeFeedResponse feed = loungeService.getFeedAt(Campus.CHEONAN, "user-1", now);
+        assertThat(feed.hotPost()).isNull();
+        assertThat(feed.posts().get(0).myReactions()).containsExactly("FIRE");
+
+        LoungeReactionStatusResponse canceled = loungeService.toggleReactionAt(postId, "user-1", LoungeReactionType.FIRE, now);
+        assertThat(canceled.fireCount()).isZero();
+        assertThat(canceled.myReactions()).isEmpty();
+        assertThat(loungeService.getFeedAt(Campus.CHEONAN, "user-1", now).posts().get(0).myReactions()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("내 글에는 반응을 남길 수 없다")
+    void rejectsReactionOnOwnPost() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 23, 14, 0);
+        Long postId = loungeService.createPostAt("author-1", Campus.CHEONAN, "학식 줄 길어요", now).postId();
+
+        assertThatThrownBy(() -> loungeService.toggleReactionAt(postId, "author-1", LoungeReactionType.LIKE, now))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("내 글에는");
+        assertThat(loungeService.getFeedAt(Campus.CHEONAN, "author-1", now).posts().get(0).likeCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("서로 다른 기기 5명이 신고하면 즉시 자동 숨김 처리되고 슬랙 신고 채널로 알림이 전송된다")
+    void autoHidesAfterFiveReportsAndSendsSlackAlert() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 23, 15, 0);
+        LoungePostDto post = loungeService.createPostAt("bad-user", Campus.SINGWAN, "도배 테스트 메시지", now);
+
+        for (int i = 1; i <= 4; i++) {
+            loungeService.reportContent("reporter-" + i, LoungeReportTargetType.POST, post.postId(), "도배 · 홍보");
+        }
+        assertThat(loungeService.getFeedAt(Campus.SINGWAN, "viewer", now.plusMinutes(1)).posts()).hasSize(1);
+
+        assertThatThrownBy(() -> loungeService.reportContent("reporter-1", LoungeReportTargetType.POST, post.postId(), "도배 · 홍보"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("이미 신고한 내용");
+
+        loungeService.reportContent("reporter-5", LoungeReportTargetType.POST, post.postId(), "도배 · 홍보");
+
+        assertThat(loungeService.getFeedAt(Campus.SINGWAN, "viewer", now.plusMinutes(2)).posts()).isEmpty();
+        verify(slackClient, times(5)).sendMessageAsync(contains("라운지 신고 접수"), eq(SlackChannels.REPORT));
+    }
+
+    @Test
+    @DisplayName("홈 미리보기는 내 캠퍼스 글을 먼저 보여주고 부족한 자리는 타 캠퍼스 글로 채운다")
+    void homePreviewFillsWithOtherCampuses() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 23, 16, 0);
+        loungeService.createPostAt("singwan-user", Campus.SINGWAN, "신관캠 비 와요", now);
+
+        LoungePreviewResponse yesanPreview = loungeService.getHomePreviewAt(Campus.YESAN, now.plusMinutes(1));
+        assertThat(yesanPreview.fallbackToAll()).isTrue();
+        assertThat(yesanPreview.posts()).hasSize(1);
+        assertThat(yesanPreview.posts().get(0).campus()).isEqualTo("singwan");
+
+        loungeService.createPostAt("yesan-user", Campus.YESAN, "예산캠은 맑음", now.plusMinutes(2));
+        LoungePreviewResponse updatedYesanPreview = loungeService.getHomePreviewAt(Campus.YESAN, now.plusMinutes(3));
+        assertThat(updatedYesanPreview.fallbackToAll()).isFalse();
+        assertThat(updatedYesanPreview.activePostCount()).isEqualTo(1);
+        assertThat(updatedYesanPreview.posts())
+                .extracting(LoungePreviewResponse.PreviewItem::campus)
+                .containsExactly("yesan", "singwan");
+    }
+
+    @Test
+    @DisplayName("홈 미리보기는 최대 4개이며 내 캠퍼스 글로 채워지면 타 캠퍼스 글을 포함하지 않는다")
+    void homePreviewIsLimitedAndPrefersOwnCampus() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 23, 16, 0);
+        for (int i = 0; i < 3; i++) {
+            loungeService.createPostAt("yesan-" + i, Campus.YESAN, "예산 소식", now);
+            loungeService.createPostAt("singwan-" + i, Campus.SINGWAN, "신관 소식", now.plusMinutes(1));
+        }
+
+        assertThat(loungeService.getHomePreviewAt(Campus.YESAN, now.plusMinutes(2)).posts())
+                .extracting(LoungePreviewResponse.PreviewItem::campus)
+                .containsExactly("yesan", "yesan", "yesan", "singwan");
+
+        loungeService.createPostAt("yesan-3", Campus.YESAN, "예산 소식", now.plusMinutes(3));
+
+        assertThat(loungeService.getHomePreviewAt(Campus.YESAN, now.plusMinutes(4)).posts())
+                .extracting(LoungePreviewResponse.PreviewItem::campus)
+                .containsOnly("yesan")
+                .hasSize(4);
+    }
+
+    @Test
+    @DisplayName("DB에 등록한 규칙은 글과 답글 작성에 바로 적용되고, 비활성 규칙은 무시된다")
+    void appliesFilterRulesFromDatabase() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 23, 17, 0);
+        String content = "https://new-spam.example 들어오세요";
+        LoungePostDto post = loungeService.createPostAt("user-1", Campus.SINGWAN, content, now);
+
+        loungeFilterRuleRepository.save(LoungeFilterRule.builder()
+                .pattern("들어오세요")
+                .type(LoungeFilterRuleType.TEXT)
+                .active(false)
+                .build());
+        loungeService.createPostAt("user-2", Campus.SINGWAN, content, now);
+
+        loungeFilterRuleRepository.save(LoungeFilterRule.builder()
+                .pattern("New-Spam.example")
+                .type(LoungeFilterRuleType.LINK)
+                .active(true)
+                .build());
+
+        assertThatThrownBy(() -> loungeService.createPostAt("user-3", Campus.SINGWAN, content, now))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("부적절한 표현이나 홍보성 링크");
+        assertThatThrownBy(() -> loungeService.createReplyAt(post.postId(), "user-3", Campus.SINGWAN, content, now))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("부적절한 표현이나 홍보성 링크");
+    }
+}

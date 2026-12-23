@@ -5,12 +5,14 @@ import com.woopaca.likeknu.controller.dto.announcement.MainAnnouncementsResponse
 import com.woopaca.likeknu.controller.dto.banner.HomeBannerResponse;
 import com.woopaca.likeknu.controller.dto.base.ResponseDto;
 import com.woopaca.likeknu.controller.dto.citybus.MainCityBusResponse;
+import com.woopaca.likeknu.controller.dto.lounge.LoungePreviewResponse;
 import com.woopaca.likeknu.controller.dto.menu.MainMenuResponse;
 import com.woopaca.likeknu.controller.dto.schedule.MainScheduleResponse;
 import com.woopaca.likeknu.entity.MainHeaderMessage;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.repository.MainHeaderMessageRepository;
 import com.woopaca.likeknu.service.CityBusService;
+import com.woopaca.likeknu.service.LoungeService;
 import com.woopaca.likeknu.service.MainService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
@@ -29,6 +31,7 @@ public class MainController {
 
     private final MainService mainService;
     private final CityBusService cityBusService;
+    private final LoungeService loungeService;
     private final MainHeaderMessageRepository mainHeaderMessageRepository;
 
     @GetMapping("/announcements")
@@ -86,5 +89,15 @@ public class MainController {
     public ResponseDto<List<HomeBannerResponse>> getHomeBanners() {
         List<HomeBannerResponse> responses = mainService.getActiveHomeBanners();
         return ResponseDto.of(responses);
+    }
+
+    @GetMapping("/lounge")
+    public ResponseDto<LoungePreviewResponse> getMainLounge(
+            @RequestParam(name = "campus", defaultValue = "SINGWAN") Campus campus
+    ) {
+        if (campus.equals(Campus.ALL)) {
+            throw new BusinessException("Invalid campus");
+        }
+        return ResponseDto.of(loungeService.getHomePreview(campus));
     }
 }
