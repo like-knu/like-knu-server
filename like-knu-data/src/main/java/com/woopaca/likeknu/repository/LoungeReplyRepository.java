@@ -15,6 +15,9 @@ public interface LoungeReplyRepository extends JpaRepository<LoungeReply, Long> 
 
     List<LoungeReply> findAllByPostIdInAndDeletedFalseAndHiddenFalseOrderByCreatedAtAscIdAsc(Collection<Long> postIds);
 
+    @Query("SELECT r.id FROM LoungeReply r WHERE r.postId = :postId")
+    List<Long> findIdsByPostId(@Param("postId") Long postId);
+
     Optional<LoungeReply> findFirstByDeviceIdOrderByCreatedAtDescIdDesc(String deviceId);
 
     /**

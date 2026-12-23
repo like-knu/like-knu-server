@@ -22,6 +22,8 @@ import com.woopaca.likeknu.repository.LoungePostRepository;
 import com.woopaca.likeknu.repository.LoungeQuestionRepository;
 import com.woopaca.likeknu.service.lounge.LoungeContentValidator;
 import com.woopaca.likeknu.service.lounge.LoungeQuestionSelector;
+import com.woopaca.likeknu.service.lounge.LoungeReplyPushService;
+import com.woopaca.likeknu.service.notification.PushNotificationService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,7 +48,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
-@Import({LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class})
+@Import({LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class,
+        LoungeReplyPushService.class, PushNotificationService.class})
 class LoungeServiceTest {
 
     @Autowired

@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.repository;
 
+import com.woopaca.likeknu.NotificationType;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.entity.DeviceNotification;
 import com.woopaca.likeknu.entity.DeviceNotificationId;
@@ -12,7 +13,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 
 public interface DeviceNotificationRepository extends JpaRepository<DeviceNotification, DeviceNotificationId> {
 
@@ -44,4 +47,24 @@ public interface DeviceNotificationRepository extends JpaRepository<DeviceNotifi
             WHERE dn.device = :device AND dn.read = false
             """)
     int markAllAsReadByDevice(@Param("device") Device device);
+
+    @Query("""
+            SELECT DISTINCT dn.device.id
+            FROM DeviceNotification dn
+            JOIN dn.notification n
+            WHERE n.type = :type AND n.targetId IN :targetIds
+              AND dn.pushed = true AND n.notificationDate > :since
+            """)
+    Set<String> findDeviceIdsPushedSince(@Param("type") NotificationType type,
+                                         @Param("targetIds") Collection<String> targetIds,
+                                         @Param("since") LocalDateTime since);
+
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            DELETE FROM DeviceNotification dn
+            WHERE dn.notification.id IN (
+                SELECT n.id FROM Notification n WHERE n.type = :type AND n.targetId IN :targetIds
+            )
+            """)
+    void deleteAllByTarget(@Param("type") NotificationType type, @Param("targetIds") Collection<String> targetIds);
 }

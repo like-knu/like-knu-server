@@ -16,6 +16,7 @@ import org.springframework.util.StringUtils;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * 알림 종류를 가리지 않는 공통 발송 서비스.
@@ -34,6 +35,14 @@ public class PushNotificationService {
      */
     @Transactional
     public void publish(PushNotification push, List<Device> recipients) {
+        publish(push, recipients, device -> true);
+    }
+
+    /**
+     * 모든 수신자의 알림 내역에 저장하고, shouldPush를 만족하는 기기에만 푸시를 보낸다.
+     */
+    @Transactional
+    public void publish(PushNotification push, List<Device> recipients, Predicate<Device> shouldPush) {
         if (recipients.isEmpty()) {
             return;
         }
@@ -41,10 +50,10 @@ public class PushNotificationService {
         Notification notification = notificationRepository.save(Notification.create(
                 push.type(), push.title(), push.body(), push.url(), push.targetId()));
         deviceNotificationRepository.saveAll(recipients.stream()
-                .map(device -> DeviceNotification.of(device, notification))
+                .map(device -> DeviceNotification.of(device, notification, shouldPush.test(device)))
                 .toList());
 
-        dispatch(push, notification.getId(), recipients);
+        dispatch(push, notification.getId(), recipients.stream().filter(shouldPush).toList());
     }
 
     /**

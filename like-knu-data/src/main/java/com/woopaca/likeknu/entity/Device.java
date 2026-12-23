@@ -40,6 +40,10 @@ public class Device {
     @Column(name = "notification", nullable = false)
     private boolean isTurnOnNotification;
 
+    /** 라운지 답글 알림 수신 여부. 키워드 알림(notification)과 따로 설정한다. */
+    @Column(name = "lounge_notification", nullable = false)
+    private boolean loungeNotification = true;
+
     @Column(nullable = false)
     private LocalDateTime registeredAt;
 
@@ -92,6 +96,10 @@ public class Device {
 
     public void updateNotification(boolean isTurnOnNotification) {
         this.isTurnOnNotification = isTurnOnNotification;
+    }
+
+    public void updateLoungeNotification(boolean loungeNotification) {
+        this.loungeNotification = loungeNotification;
     }
 
     public void updateExpoPushToken(String expoPushToken) {

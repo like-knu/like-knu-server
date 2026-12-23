@@ -2,21 +2,26 @@ package com.woopaca.likeknu.controller;
 
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.controller.dto.base.ResponseDto;
+import com.woopaca.likeknu.controller.dto.lounge.BlockLoungeAuthorsRequest;
 import com.woopaca.likeknu.controller.dto.lounge.CreateLoungePostRequest;
 import com.woopaca.likeknu.controller.dto.lounge.CreateLoungeReplyRequest;
 import com.woopaca.likeknu.controller.dto.lounge.CreateLoungeReportRequest;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeFeedResponse;
+import com.woopaca.likeknu.controller.dto.lounge.LoungeNotificationRequest;
+import com.woopaca.likeknu.controller.dto.lounge.LoungeNotificationResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungePostDto;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeReactionStatusResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeReplyDto;
 import com.woopaca.likeknu.controller.dto.lounge.ToggleLoungeReactionRequest;
 import com.woopaca.likeknu.service.LoungeService;
+import com.woopaca.likeknu.service.lounge.LoungeNotificationSettingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class LoungeController {
 
     private final LoungeService loungeService;
+    private final LoungeNotificationSettingService loungeNotificationSettingService;
 
     @GetMapping("/posts")
     public ResponseDto<LoungeFeedResponse> getFeed(
@@ -100,6 +106,34 @@ public class LoungeController {
         String deviceId = resolveDeviceId(request.deviceId(), deviceIdHeader);
         loungeService.reportContent(deviceId, request.targetType(), request.targetId(), request.reason());
         return ResponseDto.of("신고가 접수되었어요.");
+    }
+
+    @GetMapping("/notification")
+    public ResponseDto<LoungeNotificationResponse> getNotificationSetting(
+            @RequestParam(name = "deviceId", required = false) String deviceIdParam,
+            @RequestHeader(name = "Device-Id", required = false) String deviceIdHeader
+    ) {
+        String deviceId = resolveDeviceId(deviceIdParam, deviceIdHeader);
+        return ResponseDto.of(loungeNotificationSettingService.getSetting(deviceId));
+    }
+
+    @PutMapping("/notification")
+    public ResponseDto<LoungeNotificationResponse> changeNotificationSetting(
+            @RequestBody LoungeNotificationRequest request,
+            @RequestHeader(name = "Device-Id", required = false) String deviceIdHeader
+    ) {
+        String deviceId = resolveDeviceId(request.deviceId(), deviceIdHeader);
+        return ResponseDto.of(loungeNotificationSettingService.changeSetting(deviceId, request.turnOn()));
+    }
+
+    @PostMapping("/blocks")
+    public ResponseDto<Void> blockAuthors(
+            @RequestBody BlockLoungeAuthorsRequest request,
+            @RequestHeader(name = "Device-Id", required = false) String deviceIdHeader
+    ) {
+        String deviceId = resolveDeviceId(request.deviceId(), deviceIdHeader);
+        loungeNotificationSettingService.blockAuthors(deviceId, request.authorTokens());
+        return ResponseDto.of("차단했어요.");
     }
 
     private String resolveDeviceId(String explicitDeviceId, String headerDeviceId) {

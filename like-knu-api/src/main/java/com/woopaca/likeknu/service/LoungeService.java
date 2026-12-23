@@ -26,7 +26,10 @@ import com.woopaca.likeknu.repository.LoungeReportRepository;
 import com.woopaca.likeknu.service.lounge.LoungeContentValidator;
 import com.woopaca.likeknu.service.lounge.LoungeIdentityGenerator;
 import com.woopaca.likeknu.service.lounge.LoungeQuestionSelector;
+import com.woopaca.likeknu.service.lounge.LoungeReplyPushService;
+import com.woopaca.likeknu.service.lounge.event.LoungeReplyCreatedEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -66,6 +69,8 @@ public class LoungeService {
     private final LoungeQuestionRepository loungeQuestionRepository;
     private final LoungeQuestionSelector loungeQuestionSelector;
     private final LoungeContentValidator loungeContentValidator;
+    private final LoungeReplyPushService loungeReplyPushService;
+    private final ApplicationEventPublisher eventPublisher;
     private final SlackClient slackClient;
 
     public LoungeFeedResponse getFeed(Campus campus, String viewerDeviceId) {
@@ -268,6 +273,7 @@ public class LoungeService {
         }
 
         post.markDeleted();
+        loungeReplyPushService.removeNotifications(loungeReplyRepository.findIdsByPostId(postId));
     }
 
     @Transactional
@@ -300,6 +306,7 @@ public class LoungeService {
                 .createdAt(now)
                 .build());
 
+        eventPublisher.publishEvent(new LoungeReplyCreatedEvent(saved.getId()));
         return LoungeReplyDto.of(saved, post.getDeviceId(), deviceId);
     }
 
@@ -315,6 +322,7 @@ public class LoungeService {
         }
 
         reply.markDeleted();
+        loungeReplyPushService.removeNotifications(List.of(replyId));
     }
 
     @Transactional
@@ -393,6 +401,9 @@ public class LoungeService {
             validateRegisteredDevice(reporterDeviceId);
             validateNotReportedYet(targetType, targetId, reporterDeviceId);
             autoHidden = post.registerReport();
+            if (autoHidden) {
+                loungeReplyPushService.removeNotifications(loungeReplyRepository.findIdsByPostId(targetId));
+            }
             totalReports = post.getReportCount();
             targetCampus = post.getCampus();
             targetSummary = String.format("[원글 #%d] %s: %s", post.getId(), post.getNickname(), post.getContent());
@@ -403,6 +414,9 @@ public class LoungeService {
             validateRegisteredDevice(reporterDeviceId);
             validateNotReportedYet(targetType, targetId, reporterDeviceId);
             autoHidden = reply.registerReport();
+            if (autoHidden) {
+                loungeReplyPushService.removeNotifications(List.of(targetId));
+            }
             totalReports = reply.getReportCount();
             targetCampus = reply.getCampus();
             targetSummary = String.format("[답글 #%d (원글 #%d)] %s: %s",
