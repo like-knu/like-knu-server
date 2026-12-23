@@ -56,6 +56,17 @@ public class Cafeteria extends BaseEntity {
         this.sequence = sequence;
     }
 
+    /**
+     * 평일이나 주말 중 하루라도 해당 끼니를 운영하는지 여부
+     */
+    public boolean serves(MealType mealType) {
+        return switch (mealType) {
+            case BREAKFAST -> weekdayBreakfast != null || weekendBreakfast != null;
+            case LUNCH -> weekdayLunch != null || weekendLunch != null;
+            case DINNER -> weekdayDinner != null || weekendDinner != null;
+        };
+    }
+
     public boolean isOperate(MealType mealType, LocalDate date) {
         String operatingTime = getOperatingTime(mealType, date);
         return operatingTime != null;
