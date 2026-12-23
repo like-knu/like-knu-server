@@ -39,6 +39,10 @@ public class LoungePost {
     @Column(name = "author_token", nullable = false, length = 32)
     private String authorToken;
 
+    /** 답한 '오늘의 질문'. 질문에 답한 글이 아니면 null */
+    @Column(name = "question", length = 60)
+    private String question;
+
     @Column(name = "content", nullable = false, length = 120)
     private String content;
 
@@ -68,11 +72,12 @@ public class LoungePost {
 
     @Builder
     public LoungePost(String deviceId, Campus campus, String nickname, String authorToken,
-                      String content, LocalDateTime createdAt) {
+                      String question, String content, LocalDateTime createdAt) {
         this.deviceId = deviceId;
         this.campus = campus;
         this.nickname = nickname;
         this.authorToken = authorToken;
+        this.question = question;
         this.content = content;
         this.createdAt = createdAt == null ? LocalDateTime.now() : createdAt;
     }

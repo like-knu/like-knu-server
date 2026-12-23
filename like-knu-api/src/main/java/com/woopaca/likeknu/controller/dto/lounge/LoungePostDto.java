@@ -15,6 +15,7 @@ public record LoungePostDto(
         String campus,
         String nickname,
         String authorToken,
+        String question,
         String content,
         int likeCount,
         int funnyCount,
@@ -38,6 +39,7 @@ public record LoungePostDto(
                 .campus(post.getCampus().name().toLowerCase(Locale.ROOT))
                 .nickname(post.getNickname())
                 .authorToken(post.getAuthorToken())
+                .question(post.getQuestion())
                 .content(post.getContent())
                 .likeCount(post.getLikeCount())
                 .funnyCount(post.getFunnyCount())

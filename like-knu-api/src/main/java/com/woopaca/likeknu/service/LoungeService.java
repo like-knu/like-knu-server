@@ -6,9 +6,11 @@ import com.woopaca.likeknu.LoungeReportTargetType;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeFeedResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungePostDto;
 import com.woopaca.likeknu.controller.dto.lounge.LoungePreviewResponse;
+import com.woopaca.likeknu.controller.dto.lounge.LoungeQuestionDto;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeReactionStatusResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeReplyDto;
 import com.woopaca.likeknu.entity.LoungePost;
+import com.woopaca.likeknu.entity.LoungeQuestion;
 import com.woopaca.likeknu.entity.LoungeReaction;
 import com.woopaca.likeknu.entity.LoungeReply;
 import com.woopaca.likeknu.entity.LoungeReport;
@@ -17,11 +19,13 @@ import com.woopaca.likeknu.external.slack.SlackChannels;
 import com.woopaca.likeknu.external.slack.SlackClient;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.repository.LoungePostRepository;
+import com.woopaca.likeknu.repository.LoungeQuestionRepository;
 import com.woopaca.likeknu.repository.LoungeReactionRepository;
 import com.woopaca.likeknu.repository.LoungeReplyRepository;
 import com.woopaca.likeknu.repository.LoungeReportRepository;
 import com.woopaca.likeknu.service.lounge.LoungeContentValidator;
 import com.woopaca.likeknu.service.lounge.LoungeIdentityGenerator;
+import com.woopaca.likeknu.service.lounge.LoungeQuestionSelector;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,9 +35,12 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -48,7 +55,7 @@ public class LoungeService {
     private static final Duration REPLY_COOLDOWN = Duration.ofSeconds(10);
     private static final int MAX_POST_LENGTH = 120;
     private static final int MAX_REPLY_LENGTH = 80;
-    private static final int HOT_POST_MIN_REACTIONS = 3;
+    private static final int HOT_POST_MIN_PARTICIPANTS = 3;
     private static final int PREVIEW_LIMIT = 4;
 
     private final DeviceRepository deviceRepository;
@@ -56,6 +63,8 @@ public class LoungeService {
     private final LoungeReplyRepository loungeReplyRepository;
     private final LoungeReactionRepository loungeReactionRepository;
     private final LoungeReportRepository loungeReportRepository;
+    private final LoungeQuestionRepository loungeQuestionRepository;
+    private final LoungeQuestionSelector loungeQuestionSelector;
     private final LoungeContentValidator loungeContentValidator;
     private final SlackClient slackClient;
 
@@ -66,30 +75,33 @@ public class LoungeService {
     LoungeFeedResponse getFeedAt(Campus campus, String viewerDeviceId, LocalDateTime now) {
         LocalDateTime since = now.minus(VISIBLE_WINDOW);
         Campus targetCampus = campus == null ? Campus.ALL : campus;
+        LoungeQuestionDto todayQuestion = loungeQuestionSelector.selectFor(now.toLocalDate())
+                .map(LoungeQuestionDto::of)
+                .orElse(null);
 
         List<LoungePost> posts = targetCampus == Campus.ALL
                 ? loungePostRepository.findAllByDeletedFalseAndHiddenFalseAndCreatedAtGreaterThanEqualOrderByCreatedAtDescIdDesc(since)
                 : loungePostRepository.findAllByCampusAndDeletedFalseAndHiddenFalseAndCreatedAtGreaterThanEqualOrderByCreatedAtDescIdDesc(targetCampus, since);
 
         if (posts.isEmpty()) {
-            return new LoungeFeedResponse(null, List.of());
+            return new LoungeFeedResponse(todayQuestion, null, List.of());
         }
 
         List<Long> postIds = posts.stream().map(LoungePost::getId).toList();
 
-        Map<Long, List<LoungeReply>> repliesByPostId = loungeReplyRepository
-                .findAllByPostIdInAndDeletedFalseAndHiddenFalseOrderByCreatedAtAscIdAsc(postIds)
-                .stream()
+        List<LoungeReply> replies = loungeReplyRepository
+                .findAllByPostIdInAndDeletedFalseAndHiddenFalseOrderByCreatedAtAscIdAsc(postIds);
+        List<LoungeReaction> reactions = loungeReactionRepository.findAllByPostIdIn(postIds);
+
+        Map<Long, List<LoungeReply>> repliesByPostId = replies.stream()
                 .collect(Collectors.groupingBy(LoungeReply::getPostId));
 
-        Map<Long, List<LoungeReactionType>> reactionsByPostId = StringUtils.hasText(viewerDeviceId)
-                ? loungeReactionRepository.findAllByPostIdInAndDeviceId(postIds, viewerDeviceId)
-                        .stream()
-                        .collect(Collectors.groupingBy(
-                                LoungeReaction::getPostId,
-                                Collectors.mapping(LoungeReaction::getReactionType, Collectors.toList())
-                        ))
-                : Map.of();
+        Map<Long, List<LoungeReactionType>> reactionsByPostId = reactions.stream()
+                .filter(reaction -> reaction.getDeviceId().equals(viewerDeviceId))
+                .collect(Collectors.groupingBy(
+                        LoungeReaction::getPostId,
+                        Collectors.mapping(LoungeReaction::getReactionType, Collectors.toList())
+                ));
 
         Map<Long, LoungePostDto> dtoById = posts.stream()
                 .collect(Collectors.toMap(
@@ -108,15 +120,11 @@ public class LoungeService {
                 .map(post -> dtoById.get(post.getId()))
                 .toList();
 
-        LoungePostDto hotPost = posts.stream()
-                .filter(post -> post.getTotalReactions() >= HOT_POST_MIN_REACTIONS)
-                .max(Comparator.comparingInt(LoungePost::getTotalReactions)
-                        .thenComparing(LoungePost::getCreatedAt)
-                        .thenComparing(LoungePost::getId))
+        LoungePostDto hotPost = findHotPost(posts, countParticipants(posts, replies, reactions))
                 .map(post -> dtoById.get(post.getId()))
                 .orElse(null);
 
-        return new LoungeFeedResponse(hotPost, orderedDtos);
+        return new LoungeFeedResponse(todayQuestion, hotPost, orderedDtos);
     }
 
     public LoungePreviewResponse getHomePreview(Campus campus) {
@@ -145,16 +153,20 @@ public class LoungeService {
 
         boolean fallbackToAll = campusPosts.isEmpty();
         int activePostCount = fallbackToAll ? otherCampusPosts.size() : campusPosts.size();
+        List<LoungePost> candidates = Stream.concat(campusPosts.stream(), otherCampusPosts.stream()).toList();
+        List<Long> candidateIds = candidates.stream().map(LoungePost::getId).toList();
+        List<LoungeReply> replies = loungeReplyRepository
+                .findAllByPostIdInAndDeletedFalseAndHiddenFalseOrderByCreatedAtAscIdAsc(candidateIds);
+        Map<Long, Integer> participantCounts = countParticipants(
+                candidates, replies, loungeReactionRepository.findAllByPostIdIn(candidateIds));
+
         List<LoungePost> topPosts = Stream.concat(
-                        selectPreviewPosts(campusPosts).stream(),
-                        selectPreviewPosts(otherCampusPosts).stream()
+                        selectPreviewPosts(campusPosts, participantCounts).stream(),
+                        selectPreviewPosts(otherCampusPosts, participantCounts).stream()
                 )
                 .limit(PREVIEW_LIMIT)
                 .toList();
-        List<Long> topIds = topPosts.stream().map(LoungePost::getId).toList();
-        Map<Long, Long> replyCounts = loungeReplyRepository
-                .findAllByPostIdInAndDeletedFalseAndHiddenFalseOrderByCreatedAtAscIdAsc(topIds)
-                .stream()
+        Map<Long, Long> replyCounts = replies.stream()
                 .collect(Collectors.groupingBy(LoungeReply::getPostId, Collectors.counting()));
 
         List<LoungePreviewResponse.PreviewItem> items = topPosts.stream()
@@ -167,12 +179,33 @@ public class LoungeService {
         return new LoungePreviewResponse(items, activePostCount, fallbackToAll);
     }
 
-    private List<LoungePost> selectPreviewPosts(List<LoungePost> posts) {
-        Optional<LoungePost> hotPost = posts.stream()
-                .filter(post -> post.getTotalReactions() >= HOT_POST_MIN_REACTIONS)
-                .max(Comparator.comparingInt(LoungePost::getTotalReactions)
+    /**
+     * 글마다 반응하거나 답글을 단 사람 수를 센다. 한 사람이 여러 번 참여해도 한 명으로 세고, 글쓴이는 제외한다.
+     */
+    private static Map<Long, Integer> countParticipants(List<LoungePost> posts, List<LoungeReply> replies,
+                                                        List<LoungeReaction> reactions) {
+        Map<Long, Set<String>> participants = new HashMap<>();
+        replies.forEach(reply -> participants
+                .computeIfAbsent(reply.getPostId(), id -> new HashSet<>()).add(reply.getDeviceId()));
+        reactions.forEach(reaction -> participants
+                .computeIfAbsent(reaction.getPostId(), id -> new HashSet<>()).add(reaction.getDeviceId()));
+
+        return posts.stream().collect(Collectors.toMap(LoungePost::getId, post -> {
+            Set<String> deviceIds = participants.getOrDefault(post.getId(), Set.of());
+            return deviceIds.contains(post.getDeviceId()) ? deviceIds.size() - 1 : deviceIds.size();
+        }));
+    }
+
+    private static Optional<LoungePost> findHotPost(List<LoungePost> posts, Map<Long, Integer> participantCounts) {
+        return posts.stream()
+                .filter(post -> participantCounts.get(post.getId()) >= HOT_POST_MIN_PARTICIPANTS)
+                .max(Comparator.comparingInt((LoungePost post) -> participantCounts.get(post.getId()))
                         .thenComparing(LoungePost::getCreatedAt)
                         .thenComparing(LoungePost::getId));
+    }
+
+    private static List<LoungePost> selectPreviewPosts(List<LoungePost> posts, Map<Long, Integer> participantCounts) {
+        Optional<LoungePost> hotPost = findHotPost(posts, participantCounts);
 
         if (hotPost.isEmpty()) {
             return posts.stream().limit(PREVIEW_LIMIT).toList();
@@ -188,15 +221,16 @@ public class LoungeService {
     }
 
     @Transactional
-    public LoungePostDto createPost(String deviceId, Campus campus, String rawContent) {
-        return createPostAt(deviceId, campus, rawContent, LocalDateTime.now(SEOUL));
+    public LoungePostDto createPost(String deviceId, Campus campus, Long questionId, String rawContent) {
+        return createPostAt(deviceId, campus, questionId, rawContent, LocalDateTime.now(SEOUL));
     }
 
     @Transactional
-    LoungePostDto createPostAt(String deviceId, Campus campus, String rawContent, LocalDateTime now) {
+    LoungePostDto createPostAt(String deviceId, Campus campus, Long questionId, String rawContent, LocalDateTime now) {
         validateDeviceId(deviceId);
         validateRegisteredDevice(deviceId);
         validateConcreteCampus(campus);
+        String question = questionId == null ? null : findActiveQuestion(questionId);
         String content = loungeContentValidator.normalizeAndValidate(rawContent, MAX_POST_LENGTH);
 
         loungePostRepository.findFirstByDeviceIdOrderByCreatedAtDescIdDesc(deviceId)
@@ -207,11 +241,19 @@ public class LoungeService {
                 .campus(campus)
                 .nickname(LoungeIdentityGenerator.generateNickname(deviceId, now.toLocalDate()))
                 .authorToken(LoungeIdentityGenerator.generateAuthorToken(deviceId))
+                .question(question)
                 .content(content)
                 .createdAt(now)
                 .build());
 
         return LoungePostDto.of(saved, List.of(), List.of(), deviceId);
+    }
+
+    /** 자정 직전에 답을 쓰기 시작한 경우도 있어, 오늘 질문이 아니어도 사용 중인 질문이면 허용한다. */
+    private String findActiveQuestion(Long questionId) {
+        return loungeQuestionRepository.findByIdAndActiveTrue(questionId)
+                .map(LoungeQuestion::getQuestion)
+                .orElseThrow(() -> new BusinessException("지금은 답할 수 없는 질문이에요. 질문을 지우고 다시 등록해 주세요."));
     }
 
     @Transactional
@@ -243,7 +285,7 @@ public class LoungeService {
         LocalDateTime since = now.minus(VISIBLE_WINDOW);
         LoungePost post = loungePostRepository.findById(postId)
                 .filter(it -> it.isVisibleSince(since))
-                .orElseThrow(() -> new BusinessException("만료되었거나 삭제된 글에는 답글을 달 수 없어요."));
+                .orElseThrow(() -> new BusinessException("24시간이 지났거나 삭제된 글에는 답글을 달 수 없어요."));
 
         loungeReplyRepository.findFirstByDeviceIdOrderByCreatedAtDescIdDesc(deviceId)
                 .ifPresent(lastReply -> enforceCooldown(lastReply.getCreatedAt(), now, REPLY_COOLDOWN, "답글"));
@@ -284,7 +326,7 @@ public class LoungeService {
     LoungeReactionStatusResponse toggleReactionAt(Long postId, String deviceId, LoungeReactionType reactionType, LocalDateTime now) {
         validateDeviceId(deviceId);
         if (reactionType == null) {
-            throw new BusinessException("유효하지 않은 리액션이에요.");
+            throw new BusinessException("남길 수 없는 반응이에요.");
         }
 
         // 같은 글에 대한 리액션 요청을 직렬화한다.
@@ -293,7 +335,7 @@ public class LoungeService {
         LocalDateTime since = now.minus(VISIBLE_WINDOW);
         LoungePost post = loungePostRepository.findByIdForUpdate(postId)
                 .filter(it -> it.isVisibleSince(since))
-                .orElseThrow(() -> new BusinessException("만료되었거나 삭제된 글이에요."));
+                .orElseThrow(() -> new BusinessException("24시간이 지났거나 삭제된 글이에요."));
 
         validateRegisteredDevice(deviceId);
         if (post.getDeviceId().equals(deviceId)) {

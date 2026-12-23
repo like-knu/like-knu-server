@@ -9,7 +9,7 @@ import java.util.Optional;
 
 public interface LoungeReactionRepository extends JpaRepository<LoungeReaction, Long> {
 
-    List<LoungeReaction> findAllByPostIdInAndDeviceId(Collection<Long> postIds, String deviceId);
+    List<LoungeReaction> findAllByPostIdIn(Collection<Long> postIds);
 
     Optional<LoungeReaction> findByPostIdAndDeviceId(Long postId, String deviceId);
 }

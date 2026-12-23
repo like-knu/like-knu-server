@@ -46,7 +46,8 @@ public class LoungeController {
             @RequestHeader(name = "Device-Id", required = false) String deviceIdHeader
     ) {
         String deviceId = resolveDeviceId(request.deviceId(), deviceIdHeader);
-        return ResponseDto.of(loungeService.createPost(deviceId, request.campus(), request.content()));
+        return ResponseDto.of(loungeService.createPost(
+                deviceId, request.campus(), request.questionId(), request.content()));
     }
 
     @DeleteMapping("/posts/{postId}")

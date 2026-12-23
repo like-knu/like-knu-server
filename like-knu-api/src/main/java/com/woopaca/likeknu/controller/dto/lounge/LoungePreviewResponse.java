@@ -19,6 +19,7 @@ public record LoungePreviewResponse(
             String campus,
             String nickname,
             String authorToken,
+            String question,
             String content,
             int totalReactions,
             int replyCount,
@@ -31,6 +32,7 @@ public record LoungePreviewResponse(
                     .campus(post.getCampus().name().toLowerCase(Locale.ROOT))
                     .nickname(post.getNickname())
                     .authorToken(post.getAuthorToken())
+                    .question(post.getQuestion())
                     .content(post.getContent())
                     .totalReactions(post.getTotalReactions())
                     .replyCount(replyCount)
