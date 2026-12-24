@@ -71,10 +71,11 @@ public class TrayStackingPlayer implements Persistable<String> {
         return nicknameChangedAt == null || nicknameChangedAt.toLocalDate().isBefore(date);
     }
 
-    public void changeNickname(String nickname, LocalDateTime now) {
+    /** @param reportCount 새 닉네임이 전에 신고된 횟수. 다른 닉네임으로 바꿨다가 돌아와도 이어서 센다. */
+    public void changeNickname(String nickname, int reportCount, LocalDateTime now) {
         this.nickname = nickname;
         this.nicknameChangedAt = now;
-        this.nicknameReportCount = 0;
+        this.nicknameReportCount = reportCount;
     }
 
     public int registerNicknameReport() {

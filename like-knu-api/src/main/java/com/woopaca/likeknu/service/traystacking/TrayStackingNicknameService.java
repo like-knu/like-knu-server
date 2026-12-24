@@ -82,7 +82,12 @@ public class TrayStackingNicknameService {
         if (!player.getNickname().equalsIgnoreCase(nickname) && playerRepository.existsByNickname(nickname)) {
             throw new BusinessException("다른 사람이 쓰고 있는 닉네임이에요.");
         }
-        player.changeNickname(nickname, now);
+        // 이미 신고한 사람은 같은 닉네임을 다시 신고할 수 없으므로, 신고가 쌓여 초기화된 닉네임은 다시 쓰지 못하게 한다.
+        int reportCount = reportRepository.countByDeviceIdAndNickname(deviceId, nickname);
+        if (reportCount >= TrayStackingPlayer.NICKNAME_RESET_REPORT_THRESHOLD) {
+            throw new BusinessException("신고가 쌓여 더 이상 쓸 수 없는 닉네임이에요.");
+        }
+        player.changeNickname(nickname, reportCount, now);
         try {
             playerRepository.saveAndFlush(player);
         } catch (DataIntegrityViolationException exception) {
@@ -120,7 +125,7 @@ public class TrayStackingNicknameService {
         int reportCount = player.registerNicknameReport();
         boolean isReset = reportCount >= TrayStackingPlayer.NICKNAME_RESET_REPORT_THRESHOLD;
         if (isReset) {
-            player.changeNickname(generate(player.getDeviceId()), now);
+            player.changeNickname(generate(player.getDeviceId()), 0, now);
         }
 
         slackClient.sendMessageAsync(String.format(

@@ -136,6 +136,25 @@ class TrayStackingNicknameServiceTest {
         assertRejected("me", "이상한이름", NOW, "하루에 한 번");
         assertReportRejected("other", "이상한이름", "이미 바뀐");
         verify(slackClient).sendMessageAsync(contains("5회 누적"), eq(SlackChannels.REPORT));
+
+        assertRejected("me", "이상한이름", NOW.plusDays(1), "더 이상 쓸 수 없는");
+        nicknameService.changeAt("me", "학식왕", NOW.plusDays(1));
+        assertThat(nicknameOf("me")).isEqualTo("학식왕");
+    }
+
+    @Test
+    @DisplayName("다른 닉네임으로 바꿨다가 돌아와도 전에 받은 신고를 이어서 센다")
+    void keepsReportCountWhenReturningToNickname() {
+        nicknameService.changeAt("me", "이상한이름", NOW.minusDays(3));
+        for (String reporter : List.of("r1", "r2", "r3", "r4")) {
+            nicknameService.reportAt(reporter, "이상한이름", NOW.minusDays(3));
+        }
+        nicknameService.changeAt("me", "학식왕", NOW.minusDays(2));
+        nicknameService.changeAt("me", "이상한이름", NOW.minusDays(1));
+
+        nicknameService.reportAt("r5", "이상한이름", NOW);
+
+        assertThat(LoungeIdentityGenerator.isGeneratedNickname(nicknameOf("me"))).isTrue();
     }
 
     @Test
