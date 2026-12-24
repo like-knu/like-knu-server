@@ -19,8 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 
@@ -39,7 +39,7 @@ class TrayStackingNicknameServiceTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 21, 12, 0);
 
-    @MockBean
+    @MockitoBean
     private SlackClient slackClient;
 
     @Autowired

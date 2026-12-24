@@ -1,7 +1,7 @@
 package com.woopaca.likeknu.collector.announcement.library;
 
 import com.woopaca.likeknu.collector.menu.constants.Campus;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
@@ -23,7 +23,7 @@ public class LibraryAnnouncementElements {
 
     public Campus getCampus() {
         String bulletinTextHead = elements.path(CAMPUS_ELEMENT_FIELD)
-                .asText(null);
+                .asString(null);
         if (!StringUtils.hasText(bulletinTextHead)) {
             return Campus.ALL;
         }
@@ -34,15 +34,15 @@ public class LibraryAnnouncementElements {
     }
 
     public String getId() {
-        return elements.path(ID_ELEMENT_FIELD).asText();
+        return elements.path(ID_ELEMENT_FIELD).asString("");
     }
 
     public String getTitle() {
-        return elements.path(TITLE_ELEMENT_FIELD).asText();
+        return elements.path(TITLE_ELEMENT_FIELD).asString("");
     }
 
     public LocalDate getDate() {
-        String date = elements.path(DATE_ELEMENT_FIELD).asText();
+        String date = elements.path(DATE_ELEMENT_FIELD).asString("");
         DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
         return LocalDate.parse(date.split(" ")[0], dateTimeFormatter);
     }

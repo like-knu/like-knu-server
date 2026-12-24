@@ -26,7 +26,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.savedrequest.SavedRequest;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -57,7 +57,7 @@ public class SecurityConfiguration {
         AdminLoginGuard loginGuard = new AdminLoginGuard();
         HttpSessionRequestCache requestCache = new HttpSessionRequestCache();
         // 로그인한 뒤에는 어드민에서 열려던 화면으로만 돌아간다.
-        requestCache.setRequestMatcher(new AntPathRequestMatcher("/admin/**", HttpMethod.GET.name()));
+        requestCache.setRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/admin/**"));
 
         return http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(PUBLIC_PATHS).permitAll()
@@ -138,7 +138,7 @@ public class SecurityConfiguration {
     private static class LoginLockFilter extends OncePerRequestFilter {
 
         /** /%61dmin/login처럼 바꿔 쓴 주소도 잡도록 로그인 처리와 같은 방식으로 비교한다. */
-        private final RequestMatcher loginMatcher = new AntPathRequestMatcher(LOGIN_PATH, HttpMethod.POST.name());
+        private final RequestMatcher loginMatcher = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, LOGIN_PATH);
         private final AdminLoginGuard loginGuard;
 
         private LoginLockFilter(AdminLoginGuard loginGuard) {
