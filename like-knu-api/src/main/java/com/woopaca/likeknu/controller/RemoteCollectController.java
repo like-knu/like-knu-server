@@ -5,6 +5,7 @@ import com.woopaca.likeknu.collector.announcement.scheduler.AnnouncementCollectS
 import com.woopaca.likeknu.collector.calendar.scheduler.AcademicCalendarScheduleService;
 import com.woopaca.likeknu.collector.menu.scheduler.MenuSchedulingService;
 import com.woopaca.likeknu.controller.dto.base.ResponseDto;
+import com.woopaca.likeknu.job.announcement.department.DepartmentAnnouncementCollector;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,14 +20,16 @@ public class RemoteCollectController {
     private final MenuSchedulingService menuSchedulingService;
     private final AnnouncementCollectScheduleService announcementCollectScheduleService;
     private final AcademicCalendarScheduleService academicCalendarScheduleService;
+    private final DepartmentAnnouncementCollector departmentAnnouncementCollector;
 
     @Value("${admin.token}")
     private String adminToken;
 
-    public RemoteCollectController(MenuSchedulingService menuSchedulingService, AnnouncementCollectScheduleService announcementCollectScheduleService, AcademicCalendarScheduleService academicCalendarScheduleService) {
+    public RemoteCollectController(MenuSchedulingService menuSchedulingService, AnnouncementCollectScheduleService announcementCollectScheduleService, AcademicCalendarScheduleService academicCalendarScheduleService, DepartmentAnnouncementCollector departmentAnnouncementCollector) {
         this.menuSchedulingService = menuSchedulingService;
         this.announcementCollectScheduleService = announcementCollectScheduleService;
         this.academicCalendarScheduleService = academicCalendarScheduleService;
+        this.departmentAnnouncementCollector = departmentAnnouncementCollector;
     }
 
     @PostMapping("/collect/v1/menus")
@@ -66,6 +69,7 @@ public class RemoteCollectController {
             case DORMITORY -> announcementCollectScheduleService.schedulingDormitoryAnnouncementProduce();
             case LIBRARY -> announcementCollectScheduleService.schedulingLibraryAnnouncementProduce();
             case RECRUITMENT -> announcementCollectScheduleService.scheduleRecruitmentNewsProduce();
+            case DEPARTMENT -> departmentAnnouncementCollector.start();
         }
     }
 }

@@ -63,6 +63,9 @@ public interface DeviceNotificationRepository extends JpaRepository<DeviceNotifi
                                          @Param("targetIds") Collection<String> targetIds,
                                          @Param("since") LocalDateTime since);
 
+    @Query("SELECT DISTINCT dn.device.id FROM DeviceNotification dn WHERE dn.notification.id IN :notificationIds")
+    Set<String> findDeviceIdsByNotificationIds(@Param("notificationIds") Collection<String> notificationIds);
+
     @Modifying(flushAutomatically = true)
     @Query("""
             DELETE FROM DeviceNotification dn
