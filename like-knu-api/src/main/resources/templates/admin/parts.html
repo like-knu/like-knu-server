@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- 처리 전 / 처리 완료 -->
+<div class="filter" th:fragment="handledFilter(path)">
+  <a th:href="@{${path}(type=${type})}" th:aria-current="${!handled} ? 'true'">처리 전</a>
+  <a th:href="@{${path}(type=${type},handled=true)}" th:aria-current="${handled} ? 'true'">처리 완료</a>
+</div>
+
+<nav class="pager" aria-label="페이지" th:fragment="pager(path)" th:if="${items.hasPrevious() or items.hasNext()}">
+  <a class="button" th:if="${items.hasPrevious()}"
+     th:href="@{${path}(type=${type},handled=${handled},page=${items.number - 1})}">이전</a>
+  <span th:text="${items.number + 1}"></span>
+  <a class="button" th:if="${items.hasNext()}"
+     th:href="@{${path}(type=${type},handled=${handled},page=${items.number + 1})}">다음</a>
+</nav>
+
+<p class="empty" th:fragment="empty" th:if="${items.empty}"
+   th:text="${handled} ? '처리한 내역이 없어요.' : '처리할 내역이 없어요.'"></p>
+</body>
+</html>

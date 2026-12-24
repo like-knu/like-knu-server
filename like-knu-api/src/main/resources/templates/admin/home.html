@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('홈', 'home', ~{::section})}">
+<body>
+<section>
+  <p class="message error" role="alert" th:if="${param.expired}">화면을 연 지 오래되어 처리하지 못했어요. 다시 시도해 주세요.</p>
+  <h2>처리할 일</h2>
+  <div class="tiles">
+    <a class="card" href="/admin/reports">라운지 신고 <b th:text="${counts.lounge()}"></b></a>
+    <a class="card" href="/admin/reports?type=nickname">닉네임 신고 <b th:text="${counts.nickname()}"></b></a>
+    <a class="card" href="/admin/feedback">정보 제보 <b th:text="${counts.dataReport()}"></b></a>
+    <a class="card" href="/admin/feedback?type=suggestion">건의 <b th:text="${counts.suggestion()}"></b></a>
+  </div>
+  <h2>노출 중인 배너</h2>
+  <p class="empty" th:if="${banners.empty}">노출 중인 배너가 없어요.</p>
+  <a class="card" th:each="item : ${banners}" th:href="@{/admin/banners/{id}(id=${item.banner().id})}">
+    <strong th:text="${item.banner().title}"></strong>
+    <span class="meta" th:text="${#temporals.format(item.banner().endsAt, 'yyyy년 M월 d일 HH:mm') + '까지'}"></span>
+  </a>
+  <h2>현재 최신 버전</h2>
+  <a class="card" href="/admin/versions">
+    <strong th:text="${version == null ? '등록된 버전이 없어요.' : version.version}"></strong>
+    <span class="meta" th:if="${version != null}" th:text="${#temporals.format(version.releaseDate, 'yyyy년 M월 d일') + ' 등록'}"></span>
+  </a>
+</section>
+</body>
+</html>

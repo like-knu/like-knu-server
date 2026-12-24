@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('신고', 'reports', ~{::section})}">
+<body>
+<section>
+  <div class="tabs">
+    <a href="/admin/reports" th:aria-current="${type == 'lounge'} ? 'true'"><span>라운지</span>
+      <b class="count" th:if="${counts.lounge() > 0}" th:text="${counts.lounge()}"></b></a>
+    <a href="/admin/reports?type=nickname" th:aria-current="${type == 'nickname'} ? 'true'"><span>닉네임</span>
+      <b class="count" th:if="${counts.nickname() > 0}" th:text="${counts.nickname()}"></b></a>
+  </div>
+  <div th:replace="~{admin/parts :: handledFilter('/admin/reports')}"></div>
+  <p th:replace="~{admin/parts :: empty}"></p>
+
+  <th:block th:if="${type == 'lounge'}">
+    <article class="card" th:each="item : ${items}"
+             th:with="status=${item.status().name()}, isPost=${item.targetType().name() == 'POST'}">
+      <div class="badges">
+        <span class="badge" th:text="${isPost ? '글' : '답글'}"></span>
+        <span class="badge" th:text="${item.campus()}"></span>
+        <span class="badge" th:classappend="${status == 'VISIBLE'} ? 'on' : (${status == 'EXPIRED'} ? '' : 'off')"
+              th:text="${item.status().description}"></span>
+      </div>
+      <p class="context" th:if="${item.context()}" th:text="${(isPost ? '질문: ' : '원글: ') + item.context()}"></p>
+      <p class="content" th:text="${item.content()}"></p>
+      <p class="meta" th:text="${item.nickname() + ' · ' + #temporals.format(item.createdAt(), 'M월 d일 HH:mm')}"></p>
+      <p class="reason"><b th:text="${'신고 ' + item.reportCount() + '건'}"></b> <span th:text="${item.reasons()}"></span></p>
+      <p class="meta" th:text="${'마지막 신고 ' + #temporals.format(item.reportedAt(), 'M월 d일 HH:mm')}"></p>
+      <form class="actions" method="post"
+            th:action="@{/admin/reports/lounge/{type}/{id}(type=${item.targetType()},id=${item.targetId()})}">
+        <input type="hidden" name="handled" th:value="${handled}">
+        <th:block th:if="${status != 'DELETED'}">
+          <button name="action" value="KEEP" th:if="${!handled or status == 'HIDDEN'}"
+                  th:text="${status == 'HIDDEN' ? '다시 보이기' : '문제없음'}"></button>
+          <button name="action" value="HIDE" th:if="${!handled or status != 'HIDDEN'}"
+                  th:text="${status == 'HIDDEN' ? '계속 숨기기' : '숨기기'}"></button>
+          <button name="action" value="DELETE" class="danger"
+                  th:data-confirm="${isPost ? '이 글을' : '이 답글을'} + ' 삭제할까요? 삭제하면 되돌릴 수 없어요.'">삭제</button>
+        </th:block>
+        <button name="action" value="KEEP" th:if="${status == 'DELETED' and !handled}">확인 완료</button>
+      </form>
+    </article>
+  </th:block>
+
+  <th:block th:if="${type == 'nickname'}">
+    <article class="card" th:each="item : ${items}">
+      <div class="badges">
+        <span class="badge" th:classappend="${item.using()} ? 'on'" th:text="${item.using() ? '사용 중' : '사용 안 함'}"></span>
+        <span class="badge off" th:if="${item.blocked()}">재사용 불가</span>
+      </div>
+      <p class="content" th:text="${item.nickname()}"></p>
+      <p class="meta" th:if="${!item.using() and item.currentNickname() != null}" th:text="${'현재 닉네임: ' + item.currentNickname()}"></p>
+      <p class="reason"><b th:text="${'신고 ' + item.reportCount() + '건'}"></b></p>
+      <p class="meta" th:text="${'마지막 신고 ' + #temporals.format(item.reportedAt(), 'M월 d일 HH:mm')}"></p>
+      <div class="actions">
+        <form method="post" th:if="${!handled}" th:action="@{/admin/reports/nickname/{id}/dismiss(id=${item.reportId()})}">
+          <button th:text="${item.blocked() ? '확인 완료' : '문제없음'}"></button>
+        </form>
+        <form method="post" th:if="${!item.blocked()}" th:action="@{/admin/reports/nickname/{id}/reset(id=${item.reportId()})}">
+          <button class="danger" th:text="${item.using() ? '닉네임 초기화' : '재사용 막기'}"
+                  th:data-confirm="${item.using()
+                    ? '자동 닉네임으로 초기화할까요? 지금 닉네임은 다시 쓸 수 없고, 되돌릴 수 없어요.'
+                    : '이 닉네임을 다시 쓰지 못하게 막을까요? 막으면 되돌릴 수 없어요.'}"></button>
+        </form>
+      </div>
+    </article>
+  </th:block>
+  <nav th:replace="~{admin/parts :: pager('/admin/reports')}"></nav>
+</section>
+</body>
+</html>

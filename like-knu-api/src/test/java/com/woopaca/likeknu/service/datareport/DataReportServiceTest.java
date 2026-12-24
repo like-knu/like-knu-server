@@ -3,6 +3,7 @@ package com.woopaca.likeknu.service.datareport;
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.DataReportReason;
 import com.woopaca.likeknu.DataReportTargetType;
+import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.controller.dto.datareport.DataReportRequest;
 import com.woopaca.likeknu.entity.Cafeteria;
 import com.woopaca.likeknu.entity.CampusPlace;
@@ -58,6 +59,7 @@ class DataReportServiceTest {
     @BeforeEach
     void setUp() {
         dataReportService = new DataReportService(dataReportRepository, deviceRepository, slackClient,
+                new AdminLinks("https://test.local"),
                 List.of(new CampusPlaceReportTargetFinder(campusPlaceRepository),
                         new CafeteriaReportTargetFinder(cafeteriaRepository)));
         when(deviceRepository.existsById(DEVICE_ID)).thenReturn(true);

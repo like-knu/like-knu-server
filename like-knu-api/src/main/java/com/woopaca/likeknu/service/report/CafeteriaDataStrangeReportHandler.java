@@ -4,6 +4,7 @@ import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.ReportType;
 import com.woopaca.likeknu.entity.Cafeteria;
 import com.woopaca.likeknu.external.slack.SlackClient;
+import com.woopaca.likeknu.external.slack.SlackText;
 import com.woopaca.likeknu.repository.CafeteriaRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -57,7 +58,7 @@ public class CafeteriaDataStrangeReportHandler extends ReportHandler {
                 .map(Cafeteria::getCafeteriaName)
                 .orElse("");
         return MESSAGE_TEMPLATE
-                .replace("{deviceId}", deviceId)
+                .replace("{deviceId}", SlackText.escape(deviceId))
                 .replace("{campus}", campus.getName())
                 .replace("{cafeteriaName}", cafeteriaName);
     }

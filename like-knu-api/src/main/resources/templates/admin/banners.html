@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('홈 배너', 'banners', ~{::section})}">
+<body>
+<section>
+  <p class="top"><a class="button primary" href="/admin/banners/new">새 배너</a></p>
+  <p class="empty" th:if="${banners.empty}">등록한 배너가 없어요.</p>
+  <article class="card" th:each="item : ${banners}" th:with="banner=${item.banner()}, status=${item.status().name()}">
+    <div class="badges">
+      <span class="badge" th:classappend="${status == 'SHOWING'} ? 'on'" th:text="${item.status().description}"></span>
+      <span class="badge" th:if="${banner.minAppVersion}" th:text="${banner.minAppVersion + ' 이상'}"></span>
+    </div>
+    <p class="content"><strong th:text="${banner.title}"></strong></p>
+    <p class="content" th:text="${banner.body}"></p>
+    <p class="meta" th:text="${#temporals.format(banner.startsAt, 'yyyy년 M월 d일 HH:mm') + ' ~ ' + #temporals.format(banner.endsAt, 'yyyy년 M월 d일 HH:mm')}"></p>
+    <p class="meta" th:if="${banner.linkPath}" th:text="${'연결 화면: ' + banner.linkPath}"></p>
+    <div class="actions">
+      <a class="button" th:href="@{/admin/banners/{id}(id=${banner.id})}">수정</a>
+      <a class="button" th:href="@{/admin/banners/new(copy=${banner.id})}">복사해서 새로 만들기</a>
+      <form method="post" th:if="${status != 'ENDED'}" th:action="@{/admin/banners/{id}/active(id=${banner.id})}">
+        <input type="hidden" name="active" th:value="${!banner.active}">
+        <button th:text="${banner.active ? '끄기' : '켜기'}"></button>
+      </form>
+    </div>
+  </article>
+</section>
+</body>
+</html>

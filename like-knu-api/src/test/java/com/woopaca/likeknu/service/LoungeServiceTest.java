@@ -5,6 +5,7 @@ import com.woopaca.likeknu.LoungeFilterRuleType;
 import com.woopaca.likeknu.LoungeQuestionDayType;
 import com.woopaca.likeknu.LoungeReactionType;
 import com.woopaca.likeknu.LoungeReportTargetType;
+import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeFeedResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungePostDto;
 import com.woopaca.likeknu.controller.dto.lounge.LoungePreviewResponse;
@@ -49,7 +50,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
-@Import({LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class,
+@Import({AdminLinks.class, LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class,
         LoungeReplyPushService.class, PushNotificationService.class})
 class LoungeServiceTest {
 
@@ -143,6 +144,26 @@ class LoungeServiceTest {
 
         LoungeReplyDto authorReply = loungeService.createReplyAt(post.postId(), "device-1", Campus.SINGWAN, "감사합니다!", now.plusSeconds(20));
         assertThat(authorReply.isPostAuthor()).isTrue();
+    }
+
+    @Test
+    @DisplayName("같은 글 안에서는 자정이 지나도 처음 쓴 닉네임을 쓰고, 다른 글에서는 그날의 닉네임을 쓴다")
+    void keepsNicknameWithinPost() {
+        LocalDateTime night = LocalDateTime.of(2026, 12, 23, 23, 50);
+        LocalDateTime nextDay = night.plusMinutes(20);
+        LoungePostDto post = loungeService.createPostAt("author", Campus.SINGWAN, null, "아직 안 자는 사람?", night);
+        LoungeReplyDto firstReply = loungeService.createReplyAt(post.postId(), "user", Campus.CHEONAN, "저요", night.plusMinutes(1));
+        loungeService.deleteReply(firstReply.replyId(), "user");
+
+        assertThat(loungeService.createReplyAt(post.postId(), "user", Campus.CHEONAN, "아직도 안 자요", nextDay).nickname())
+                .isEqualTo(firstReply.nickname());
+        assertThat(loungeService.createReplyAt(post.postId(), "author", Campus.SINGWAN, "저도요", nextDay).nickname())
+                .isEqualTo(post.nickname());
+
+        LoungePostDto nextDayPost = loungeService.createPostAt("author", Campus.SINGWAN, null, "이제 잘게요", nextDay);
+        assertThat(nextDayPost.nickname()).isNotEqualTo(post.nickname());
+        assertThat(loungeService.createReplyAt(nextDayPost.postId(), "user", Campus.CHEONAN, "잘 자요", nextDay.plusMinutes(1)).nickname())
+                .isNotEqualTo(firstReply.nickname());
     }
 
     @Test

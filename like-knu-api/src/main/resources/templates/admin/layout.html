@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:fragment="page(title, menu, content)">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title th:text="${title + ' | 공주대처럼 어드민'}"></title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+  <script src="/admin/assets/admin.js" defer></script>
+</head>
+<body>
+<nav class="menu" aria-label="메뉴">
+  <a class="brand" href="/admin">공주대처럼 <span>어드민</span></a>
+  <a href="/admin" th:aria-current="${menu == 'home'} ? 'page'">
+    <svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><span>홈</span></a>
+  <a href="/admin/reports" th:aria-current="${menu == 'reports'} ? 'page'">
+    <svg viewBox="0 0 24 24"><path d="M6 21V4h12l-2.5 4.5L18 13H6"/></svg><span>신고</span>
+    <b class="count" th:if="${counts != null and counts.reports() > 0}" th:text="${counts.reports()}"></b></a>
+  <a href="/admin/feedback" th:aria-current="${menu == 'feedback'} ? 'page'">
+    <svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-4 4v-4H4z"/></svg><span>제보</span>
+    <b class="count" th:if="${counts != null and counts.feedback() > 0}" th:text="${counts.feedback()}"></b></a>
+  <a href="/admin/banners" th:aria-current="${menu == 'banners'} ? 'page'">
+    <svg viewBox="0 0 24 24"><path d="M4 6h16v7H4zM4 17h10"/></svg><span>배너</span></a>
+  <a href="/admin/versions" th:aria-current="${menu == 'versions'} ? 'page'">
+    <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span>버전</span></a>
+</nav>
+<main>
+  <header>
+    <h1 th:text="${title}"></h1>
+    <form th:action="@{/admin/logout}" method="post"><button class="text">로그아웃</button></form>
+  </header>
+  <p class="message" role="status" th:if="${notice}" th:text="${notice}"></p>
+  <p class="message error" role="alert" th:if="${error}" th:text="${error}"></p>
+  <th:block th:replace="${content}"/>
+</main>
+</body>
+</html>

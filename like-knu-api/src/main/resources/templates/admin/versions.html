@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('앱 버전', 'versions', ~{::section})}">
+<body>
+<section>
+  <form class="card form" th:action="@{/admin/versions}" method="post">
+    <p>등록하면 이전 버전 사용자가 앱을 열 때 업데이트 안내 창이 떠요. <b>App Store와 Google Play에 모두 출시된 뒤</b>에 등록해 주세요.</p>
+    <p class="meta">앞의 두 숫자가 바뀔 때만 창이 떠요. 7.0.0에서 7.0.1처럼 마지막 숫자만 바뀌면 뜨지 않아요.</p>
+    <label>새 버전
+      <input name="version" maxlength="8" required placeholder="7.1.0" pattern="\d{1,3}\.\d{1,3}\.\d{1,3}"
+             title="7.1.0 같은 버전" inputmode="decimal" autocomplete="off"></label>
+    <div class="actions">
+      <button class="primary" data-confirm="두 스토어에 모두 출시됐나요? 등록하면 바로 업데이트 안내 창이 떠요.">등록</button>
+    </div>
+  </form>
+  <h2>등록한 버전</h2>
+  <article class="card line" th:each="version, stat : ${versions}">
+    <div>
+      <strong th:text="${version.version}"></strong>
+      <span class="badge on" th:if="${stat.first}">현재 버전</span>
+      <p class="meta" th:text="${#temporals.format(version.releaseDate, 'yyyy년 M월 d일')}"></p>
+    </div>
+    <form method="post" th:if="${stat.first and stat.size > 1}" th:action="@{/admin/versions/{id}/cancel(id=${version.id})}">
+      <button th:data-confirm="${version.version + ' 등록을 취소하고 ' + versions[1].version + ' 버전으로 되돌릴까요?'}">등록 취소</button>
+    </form>
+  </article>
+</section>
+</body>
+</html>

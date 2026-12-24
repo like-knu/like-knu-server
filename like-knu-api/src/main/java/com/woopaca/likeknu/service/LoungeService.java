@@ -3,6 +3,7 @@ package com.woopaca.likeknu.service;
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.LoungeReactionType;
 import com.woopaca.likeknu.LoungeReportTargetType;
+import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeFeedResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungePostDto;
 import com.woopaca.likeknu.controller.dto.lounge.LoungePreviewResponse;
@@ -17,6 +18,7 @@ import com.woopaca.likeknu.entity.LoungeReport;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.external.slack.SlackChannels;
 import com.woopaca.likeknu.external.slack.SlackClient;
+import com.woopaca.likeknu.external.slack.SlackText;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.repository.LoungePostRepository;
 import com.woopaca.likeknu.repository.LoungeQuestionRepository;
@@ -35,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
@@ -72,6 +75,7 @@ public class LoungeService {
     private final LoungeReplyPushService loungeReplyPushService;
     private final ApplicationEventPublisher eventPublisher;
     private final SlackClient slackClient;
+    private final AdminLinks adminLinks;
 
     public LoungeFeedResponse getFeed(Campus campus, String viewerDeviceId) {
         return getFeedAt(campus, viewerDeviceId, LocalDateTime.now(SEOUL));
@@ -300,7 +304,7 @@ public class LoungeService {
                 .postId(post.getId())
                 .deviceId(deviceId)
                 .campus(campus)
-                .nickname(LoungeIdentityGenerator.generateNickname(deviceId, now.toLocalDate()))
+                .nickname(getReplyNickname(post, deviceId, now.toLocalDate()))
                 .authorToken(LoungeIdentityGenerator.generateAuthorToken(deviceId))
                 .content(content)
                 .createdAt(now)
@@ -308,6 +312,16 @@ public class LoungeService {
 
         eventPublisher.publishEvent(new LoungeReplyCreatedEvent(post.getId(), saved.getId()));
         return LoungeReplyDto.of(saved, post.getDeviceId(), deviceId);
+    }
+
+    /** 자정이 지나도 대화가 이어져 보이도록, 같은 글 안에서는 처음 쓴 닉네임을 계속 쓴다. */
+    private String getReplyNickname(LoungePost post, String deviceId, LocalDate today) {
+        if (post.getDeviceId().equals(deviceId)) {
+            return post.getNickname();
+        }
+        return loungeReplyRepository.findFirstByPostIdAndDeviceIdOrderByIdAsc(post.getId(), deviceId)
+                .map(LoungeReply::getNickname)
+                .orElseGet(() -> LoungeIdentityGenerator.generateNickname(deviceId, today));
     }
 
     @Transactional
@@ -406,7 +420,7 @@ public class LoungeService {
             }
             totalReports = post.getReportCount();
             targetCampus = post.getCampus();
-            targetSummary = String.format("[원글 #%d] %s: %s", post.getId(), post.getNickname(), post.getContent());
+            targetSummary = String.format("[원글 #%d] %s: %s", post.getId(), post.getNickname(), SlackText.escape(post.getContent()));
         } else {
             LoungeReply reply = loungeReplyRepository.findByIdForUpdate(targetId)
                     .filter(it -> !it.isDeleted())
@@ -420,7 +434,7 @@ public class LoungeService {
             totalReports = reply.getReportCount();
             targetCampus = reply.getCampus();
             targetSummary = String.format("[답글 #%d (원글 #%d)] %s: %s",
-                    reply.getId(), reply.getPostId(), reply.getNickname(), reply.getContent());
+                    reply.getId(), reply.getPostId(), reply.getNickname(), SlackText.escape(reply.getContent()));
         }
 
         loungeReportRepository.save(LoungeReport.builder()
@@ -432,12 +446,13 @@ public class LoungeService {
                 .build());
 
         String slackMessage = String.format(
-                "🚨 *라운지 신고 접수* (%s)\n• 대상: %s\n• 사유: %s\n• 누적 신고: %d회%s",
+                "🚨 *라운지 신고 접수* (%s)\n• 대상: %s\n• 사유: %s\n• 누적 신고: %d회%s\n%s",
                 targetCampus.getName(),
                 targetSummary,
-                normalizedReason,
+                SlackText.escape(normalizedReason),
                 totalReports,
-                autoHidden ? " *(5회 누적 자동 숨김 처리됨)*" : ""
+                autoHidden ? " *(5회 누적 자동 숨김 처리됨)*" : "",
+                adminLinks.reports()
         );
         slackClient.sendMessageAsync(slackMessage, SlackChannels.REPORT);
     }

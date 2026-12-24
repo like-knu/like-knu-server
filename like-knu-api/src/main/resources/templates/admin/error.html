@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('오류', '', ~{::section})}">
+<body>
+<section class="card">
+  <p th:text="${message}"></p>
+  <p><a class="button" href="/admin">홈으로</a></p>
+</section>
+</body>
+</html>

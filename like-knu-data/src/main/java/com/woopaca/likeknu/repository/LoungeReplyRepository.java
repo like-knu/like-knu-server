@@ -20,6 +20,8 @@ public interface LoungeReplyRepository extends JpaRepository<LoungeReply, Long> 
 
     Optional<LoungeReply> findFirstByDeviceIdOrderByCreatedAtDescIdDesc(String deviceId);
 
+    Optional<LoungeReply> findFirstByPostIdAndDeviceIdOrderByIdAsc(Long postId, String deviceId);
+
     /**
      * 신고 카운터 갱신을 답글 단위로 직렬화하기 위해 행 잠금(SELECT ... FOR UPDATE)을 건다.
      */

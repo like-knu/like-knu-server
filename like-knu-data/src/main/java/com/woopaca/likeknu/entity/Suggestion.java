@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.entity;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -30,6 +31,10 @@ public class Suggestion {
     @ManyToOne(fetch = FetchType.LAZY)
     private Device device;
 
+    /** 어드민에서 확인하고 처리했는지 여부 */
+    @Column(name = "handled", nullable = false)
+    private boolean handled;
+
     protected Suggestion() {
     }
 
@@ -42,5 +47,9 @@ public class Suggestion {
 
     public static Suggestion of(Device device, String content) {
         return new Suggestion(content, LocalDateTime.now(), device);
+    }
+
+    public void changeHandled(boolean handled) {
+        this.handled = handled;
     }
 }

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>로그인 | 공주대처럼 어드민</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+</head>
+<body class="login">
+<form class="card" th:action="@{/admin/login}" method="post">
+  <h1 class="brand">공주대처럼 <span>어드민</span></h1>
+  <p class="message error" role="alert" th:if="${param.error}">아이디나 비밀번호가 맞지 않아요.</p>
+  <p class="message error" role="alert" th:if="${param.locked}">로그인에 여러 번 실패해서 잠시 막았어요. 5분 뒤에 다시 시도해 주세요.</p>
+  <label>아이디
+    <input name="username" autocomplete="username" autocapitalize="none" required autofocus></label>
+  <label>비밀번호
+    <input type="password" name="password" autocomplete="current-password" required></label>
+  <label class="check"><input type="checkbox" name="remember-me" checked><span>30일 동안 로그인 유지</span></label>
+  <button class="primary">로그인</button>
+</form>
+</body>
+</html>
