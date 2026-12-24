@@ -143,6 +143,10 @@ public class LoungeService {
     LoungePreviewResponse getHomePreviewAt(Campus campus, LocalDateTime now) {
         validateConcreteCampus(campus);
         LocalDateTime since = now.minus(VISIBLE_WINDOW);
+        // 앱에서 차단한 작성자의 글을 빼면 보여줄 글이 없을 수 있어, 글이 있을 때도 함께 보낸다.
+        String todayQuestion = loungeQuestionSelector.selectFor(now.toLocalDate())
+                .map(LoungeQuestion::getQuestion)
+                .orElse(null);
 
         List<LoungePost> campusPosts = loungePostRepository
                 .findAllByCampusAndDeletedFalseAndHiddenFalseAndCreatedAtGreaterThanEqualOrderByCreatedAtDescIdDesc(campus, since);
@@ -157,7 +161,7 @@ public class LoungeService {
                         .toList();
 
         if (campusPosts.isEmpty() && otherCampusPosts.isEmpty()) {
-            return new LoungePreviewResponse(List.of(), 0, false);
+            return new LoungePreviewResponse(todayQuestion, List.of(), 0, false);
         }
 
         boolean fallbackToAll = campusPosts.isEmpty();
@@ -185,7 +189,7 @@ public class LoungeService {
                 ))
                 .toList();
 
-        return new LoungePreviewResponse(items, activePostCount, fallbackToAll);
+        return new LoungePreviewResponse(todayQuestion, items, activePostCount, fallbackToAll);
     }
 
     /**

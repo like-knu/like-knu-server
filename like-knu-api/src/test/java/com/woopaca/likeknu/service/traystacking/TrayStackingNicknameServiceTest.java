@@ -110,7 +110,7 @@ class TrayStackingNicknameServiceTest {
         assertRejected("me", "Admin", NOW, "운영자로 오해");
         assertRejected("me", "나쁜 말", NOW, "부적절한");
         assertRejected("me", "학식왕", NOW, "다른 사람이 쓰고 있는");
-        assertRejected("r1", "새로운이름", NOW, "게임을 먼저 한 판");
+        assertRejected("r1", "새로운이름", NOW, "게임을 한 판 하면");
         assertThat(nicknameOf("me")).isEqualTo(before);
     }
 

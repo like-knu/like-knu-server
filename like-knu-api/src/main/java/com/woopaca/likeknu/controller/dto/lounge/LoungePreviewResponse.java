@@ -7,7 +7,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 
+/** @param todayQuestion 보여줄 글이 없을 때 대신 보여주는 '오늘의 질문'. 없으면 null */
 public record LoungePreviewResponse(
+        String todayQuestion,
         List<PreviewItem> posts,
         int activePostCount,
         boolean fallbackToAll

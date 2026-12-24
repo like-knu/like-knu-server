@@ -342,6 +342,9 @@ class LoungeServiceTest {
         assertThat(loungeService.getFeedAt(Campus.SINGWAN, "viewer", now).todayQuestion())
                 .isEqualTo(new LoungeQuestionDto(question.getId(), question.getQuestion()));
 
+        assertThat(loungeService.getHomePreviewAt(Campus.SINGWAN, now))
+                .isEqualTo(new LoungePreviewResponse(question.getQuestion(), List.of(), 0, false));
+
         loungeService.createPostAt("answerer", Campus.SINGWAN, question.getId(), "카페 가요", now);
         loungeService.createPostAt("writer", Campus.SINGWAN, null, "일반 글", now.plusSeconds(1));
         loungeQuestionRepository.delete(question);
@@ -351,6 +354,7 @@ class LoungeServiceTest {
         assertThat(feed.posts())
                 .extracting(LoungePostDto::content, LoungePostDto::question)
                 .containsExactlyInAnyOrder(tuple("카페 가요", question.getQuestion()), tuple("일반 글", null));
+        assertThat(loungeService.getHomePreviewAt(Campus.SINGWAN, now.plusSeconds(2)).todayQuestion()).isNull();
         assertThat(loungeService.getHomePreviewAt(Campus.SINGWAN, now.plusSeconds(2)).posts())
                 .extracting(LoungePreviewResponse.PreviewItem::question)
                 .containsExactlyInAnyOrder(question.getQuestion(), null);
