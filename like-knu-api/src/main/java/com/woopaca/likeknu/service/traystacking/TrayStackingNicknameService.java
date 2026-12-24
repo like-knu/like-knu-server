@@ -73,7 +73,7 @@ public class TrayStackingNicknameService {
     void changeAt(String deviceId, String rawNickname, LocalDateTime now) {
         String nickname = normalizeAndValidate(rawNickname);
         TrayStackingPlayer player = playerRepository.findByIdForUpdate(deviceId == null ? "" : deviceId)
-                .orElseThrow(() -> new BusinessException("게임을 먼저 한 판 해야 닉네임을 정할 수 있어요."));
+                .orElseThrow(() -> new BusinessException("게임을 한 판 하면 닉네임을 정할 수 있어요."));
         if (player.getNickname().equals(nickname)) {
             return;
         }
