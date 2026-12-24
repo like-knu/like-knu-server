@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
@@ -300,7 +301,7 @@ public class LoungeService {
                 .postId(post.getId())
                 .deviceId(deviceId)
                 .campus(campus)
-                .nickname(LoungeIdentityGenerator.generateNickname(deviceId, now.toLocalDate()))
+                .nickname(getReplyNickname(post, deviceId, now.toLocalDate()))
                 .authorToken(LoungeIdentityGenerator.generateAuthorToken(deviceId))
                 .content(content)
                 .createdAt(now)
@@ -308,6 +309,16 @@ public class LoungeService {
 
         eventPublisher.publishEvent(new LoungeReplyCreatedEvent(post.getId(), saved.getId()));
         return LoungeReplyDto.of(saved, post.getDeviceId(), deviceId);
+    }
+
+    /** 자정이 지나도 대화가 이어져 보이도록, 같은 글 안에서는 처음 쓴 닉네임을 계속 쓴다. */
+    private String getReplyNickname(LoungePost post, String deviceId, LocalDate today) {
+        if (post.getDeviceId().equals(deviceId)) {
+            return post.getNickname();
+        }
+        return loungeReplyRepository.findFirstByPostIdAndDeviceIdOrderByIdAsc(post.getId(), deviceId)
+                .map(LoungeReply::getNickname)
+                .orElseGet(() -> LoungeIdentityGenerator.generateNickname(deviceId, today));
     }
 
     @Transactional
