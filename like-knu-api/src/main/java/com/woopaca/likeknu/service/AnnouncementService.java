@@ -9,6 +9,7 @@ import com.woopaca.likeknu.entity.Announcement;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.repository.AdAnnouncementRepository;
 import com.woopaca.likeknu.repository.AnnouncementRepository;
+import com.woopaca.likeknu.repository.DeviceDepartmentRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -32,17 +33,26 @@ public class AnnouncementService {
     private final AnnouncementRepository announcementRepository;
     private final DeviceRepository deviceRepository;
     private final AdAnnouncementRepository adAnnouncementRepository;
+    private final DeviceDepartmentRepository deviceDepartmentRepository;
 
-    public AnnouncementService(AnnouncementRepository announcementRepository, DeviceRepository deviceRepository, AdAnnouncementRepository adAnnouncementRepository) {
+    public AnnouncementService(AnnouncementRepository announcementRepository, DeviceRepository deviceRepository, AdAnnouncementRepository adAnnouncementRepository, DeviceDepartmentRepository deviceDepartmentRepository) {
         this.announcementRepository = announcementRepository;
         this.deviceRepository = deviceRepository;
         this.adAnnouncementRepository = adAnnouncementRepository;
+        this.deviceDepartmentRepository = deviceDepartmentRepository;
     }
 
     public List<AnnouncementListResponse> getAnnouncements(Campus campus, Category category, PageDto pageDto, String deviceId) {
         int requestPage = pageDto.getCurrentPage() - 1;
         Pageable pageable = PageRequest.of(requestPage, DEFAULT_ANNOUNCEMENT_PAGE_SIZE,
                 Sort.by(Order.desc("announcementDate"), Order.desc("collectedAt")));
+
+        if (category == Category.DEPARTMENT) {
+            Long departmentId = findDepartmentId(deviceId);
+            return departmentId == null
+                    ? List.of()
+                    : getAnnouncementResponses(deviceId, announcementRepository.findByDepartment_Id(departmentId, pageable));
+        }
 
         Slice<Announcement> announcementsPage =
                 announcementRepository.findByCampusInAndCategory(Set.of(campus, Campus.ALL), category, pageable);
@@ -56,9 +66,15 @@ public class AnnouncementService {
                 Sort.by(Order.desc("announcementDate"), Order.desc("collectedAt")));
 
         Slice<Announcement> announcementsPage = announcementRepository
-                .findByCampusInAndAnnouncementTitleContains(Set.of(campus, Campus.ALL), keyword, pageable);
+                .search(Set.of(campus, Campus.ALL), keyword, findDepartmentId(deviceId), pageable);
 
         return getAnnouncementResponses(deviceId, announcementsPage);
+    }
+
+    private Long findDepartmentId(String deviceId) {
+        return deviceId == null ? null : deviceDepartmentRepository.findByDevice_Id(deviceId)
+                .map(deviceDepartment -> deviceDepartment.getDepartment().getId())
+                .orElse(null);
     }
 
     public List<AnnouncementListResponse> getAdAnnouncements() {

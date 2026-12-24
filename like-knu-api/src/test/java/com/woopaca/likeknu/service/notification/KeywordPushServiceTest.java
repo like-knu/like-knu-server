@@ -7,7 +7,9 @@ import com.woopaca.likeknu.Tag;
 import com.woopaca.likeknu.controller.dto.base.PageDto;
 import com.woopaca.likeknu.controller.dto.notification.NotificationListResponse;
 import com.woopaca.likeknu.entity.Announcement;
+import com.woopaca.likeknu.entity.Department;
 import com.woopaca.likeknu.entity.Device;
+import com.woopaca.likeknu.entity.DeviceDepartment;
 import com.woopaca.likeknu.entity.Keyword;
 import com.woopaca.likeknu.external.expo.ExpoPushMessage;
 import com.woopaca.likeknu.job.announcement.event.NewAnnouncementsSavedEvent;
@@ -33,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @RecordApplicationEvents
 @DataJpaTest
-@Import({KeywordPushService.class, PushNotificationService.class, NotificationService.class})
+@Import({KeywordPushService.class, AnnouncementDuplicateFinder.class, PushNotificationService.class, NotificationService.class})
 class KeywordPushServiceTest {
 
     @Autowired
@@ -53,7 +55,7 @@ class KeywordPushServiceTest {
         }
         TestTransaction.start();
         TestTransaction.flagForCommit();
-        List.of("DeviceNotification", "Notification", "Keyword", "Announcement", "Device")
+        List.of("DeviceNotification", "Notification", "DeviceDepartment", "Keyword", "Announcement", "Department", "Device")
                 .forEach(entity -> entityManager.getEntityManager()
                         .createQuery("DELETE FROM " + entity).executeUpdate());
         TestTransaction.end();
@@ -103,23 +105,98 @@ class KeywordPushServiceTest {
                 .containsExactlyInAnyOrder(first.getId(), last.getId());
     }
 
+    @Test
+    @DisplayName("학과 공지는 그 학과를 고른 기기에만 보내고, 키워드에도 해당하면 학과 알림으로 한 번만 보낸다")
+    void sendsDepartmentAnnouncementOnce() {
+        Department computer = saveDepartment("컴퓨터공학과");
+        Department business = saveDepartment("경영학과");
+        selectDepartment(saveDevice("both", "token-both", true), computer, true);
+        selectDepartment(saveDevice("keyword-only", "token-keyword", true), computer, false);
+        selectDepartment(saveDevice("department-only", "token-department", false), computer, true);
+        selectDepartment(saveDevice("other", "token-other", true), business, true);
+        saveDevice("none", "token-none", true);
+        Announcement announcement = entityManager.persistAndFlush(announcement("https://computer/1", computer));
+        commit();
+
+        keywordPushService.onNewAnnouncementsSaved(new NewAnnouncementsSavedEvent(List.of(announcement)));
+
+        assertThat(notificationService.getNotificationList("both", PageDto.of(1))).singleElement()
+                .satisfies(notification -> {
+                    assertThat(notification.type()).isEqualTo(NotificationType.DEPARTMENT);
+                    assertThat(notification.notificationTitle()).isEqualTo("컴퓨터공학과에 새 공지가 올라왔어요");
+                });
+        assertThat(notificationService.getNotificationList("keyword-only", PageDto.of(1))).singleElement()
+                .satisfies(notification -> assertThat(notification.type()).isEqualTo(NotificationType.KEYWORD_MATCH));
+        assertThat(notificationService.getNotificationList("department-only", PageDto.of(1))).singleElement()
+                .satisfies(notification -> assertThat(notification.type()).isEqualTo(NotificationType.DEPARTMENT));
+        assertThat(notificationService.getNotificationList("other", PageDto.of(1))).isEmpty();
+        assertThat(notificationService.getNotificationList("none", PageDto.of(1))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("학생소식과 학과 게시판에 같은 공지가 올라오면 어느 쪽이 먼저여도 한 번만 보낸다")
+    void sendsSameAnnouncementOnce() {
+        Department computer = saveDepartment("컴퓨터공학과");
+        selectDepartment(saveDevice("both", "token-both", true), computer, true);
+        selectDepartment(saveDevice("department-only", "token-department", false), computer, true);
+        Announcement studentNews = entityManager.persistAndFlush(announcement("https://knu/1"));
+        Announcement department = entityManager.persistAndFlush(announcement("https://computer/1", computer));
+        Announcement studentNewsAgain = entityManager.persistAndFlush(announcement("https://knu/2"));
+        commit();
+
+        keywordPushService.onNewAnnouncementsSaved(new NewAnnouncementsSavedEvent(List.of(studentNews)));
+        keywordPushService.onNewAnnouncementsSaved(new NewAnnouncementsSavedEvent(List.of(department)));
+        assertThat(notificationService.getNotificationList("both", PageDto.of(1)))
+                .extracting(NotificationListResponse::targetId).containsExactly(studentNews.getId());
+        assertThat(notificationService.getNotificationList("department-only", PageDto.of(1)))
+                .extracting(NotificationListResponse::targetId).containsExactly(department.getId());
+
+        turnOnKeyword("department-only");
+        keywordPushService.onNewAnnouncementsSaved(new NewAnnouncementsSavedEvent(List.of(studentNewsAgain)));
+        assertThat(notificationService.getNotificationList("department-only", PageDto.of(1))).hasSize(1);
+    }
+
+    private void turnOnKeyword(String deviceId) {
+        TestTransaction.start();
+        entityManager.find(Device.class, deviceId).updateNotification(true);
+        commit();
+    }
+
+    private Department saveDepartment(String name) {
+        return entityManager.persist(Department.builder()
+                .name(name)
+                .college("대학")
+                .homepageUrl("https://home")
+                .collecting(true)
+                .build());
+    }
+
+    private void selectDepartment(Device device, Department department, boolean notification) {
+        entityManager.persist(new DeviceDepartment(device, department, notification));
+    }
+
     private static void commit() {
         TestTransaction.flagForCommit();
         TestTransaction.end();
     }
 
     private static Announcement announcement(String url) {
+        return announcement(url, null);
+    }
+
+    private static Announcement announcement(String url, Department department) {
         return Announcement.builder()
                 .announcementTitle("[장학] 국가장학금 신청 안내")
                 .announcementUrl(url)
                 .announcementDate(LocalDate.now())
                 .campus(Campus.ALL)
-                .category(Category.STUDENT_NEWS)
+                .category(department == null ? Category.STUDENT_NEWS : Category.DEPARTMENT)
+                .department(department)
                 .tag(Tag.SCHOLARSHIP)
                 .build();
     }
 
-    private void saveDevice(String id, String token, boolean turnOn) {
+    private Device saveDevice(String id, String token, boolean turnOn) {
         Device device = Device.builder()
                 .id(id)
                 .campus(Campus.CHEONAN)
@@ -131,5 +208,6 @@ class KeywordPushServiceTest {
         Keyword keyword = Keyword.of(device, "장학금");
         ReflectionTestUtils.setField(keyword, "createdAt", LocalDateTime.now());
         entityManager.persist(keyword);
+        return device;
     }
 }

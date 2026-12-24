@@ -5,5 +5,6 @@ public enum NotificationType {
     KEYWORD_MATCH,
     MEAL_MENU,
     LOUNGE_REPLY,
-    SCHEDULE
+    SCHEDULE,
+    DEPARTMENT
 }

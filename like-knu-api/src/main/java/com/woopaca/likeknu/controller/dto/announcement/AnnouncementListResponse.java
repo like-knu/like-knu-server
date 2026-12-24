@@ -22,7 +22,7 @@ public record AnnouncementListResponse(String announcementId, String announcemen
                 .announcementTitle(announcement.getAnnouncementTitle())
                 .announcementDate(announcement.getAnnouncementDate().format(DATE_TIME_FORMATTER))
                 .announcementUrl(announcement.getAnnouncementUrl())
-                .announcementTag(announcement.getTag().getTagName())
+                .announcementTag(tagNameOf(announcement))
                 .build();
     }
 
@@ -32,7 +32,7 @@ public record AnnouncementListResponse(String announcementId, String announcemen
                 .announcementTitle(announcement.getAnnouncementTitle())
                 .announcementDate(announcement.getAnnouncementDate().format(DATE_TIME_FORMATTER))
                 .announcementUrl(announcement.getAnnouncementUrl())
-                .announcementTag(announcement.getTag().getTagName())
+                .announcementTag(tagNameOf(announcement))
                 .isBookmarked(bookmarks.contains(announcement))
                 .build();
     }
@@ -43,7 +43,7 @@ public record AnnouncementListResponse(String announcementId, String announcemen
                 .announcementTitle(announcement.getAnnouncementTitle())
                 .announcementDate(announcement.getAnnouncementDate().format(DATE_TIME_FORMATTER))
                 .announcementUrl(announcement.getAnnouncementUrl())
-                .announcementTag(announcement.getTag().getTagName())
+                .announcementTag(tagNameOf(announcement))
                 .isBookmarked(true)
                 .build();
     }
@@ -58,5 +58,11 @@ public record AnnouncementListResponse(String announcementId, String announcemen
                 .isAd(true)
                 .subTitle(adAnnouncement.getSubTitle())
                 .build();
+    }
+
+    private static String tagNameOf(Announcement announcement) {
+        return announcement.getDepartment() == null
+                ? announcement.getTag().getTagName()
+                : announcement.getDepartment().getName();
     }
 }
