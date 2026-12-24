@@ -44,7 +44,6 @@ subprojects {
         implementation 'net.logstash.logback:logstash-logback-encoder:8.0'
         implementation 'org.apache.httpcomponents.client5:httpclient5'
         compileOnly 'org.projectlombok:lombok'
-        developmentOnly 'org.springframework.boot:spring-boot-devtools'
         testCompileOnly 'org.projectlombok:lombok'
         runtimeOnly 'com.h2database:h2'
         runtimeOnly 'com.mysql:mysql-connector-j'

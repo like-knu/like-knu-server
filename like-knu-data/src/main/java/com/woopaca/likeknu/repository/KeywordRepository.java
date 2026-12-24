@@ -28,4 +28,20 @@ public interface KeywordRepository extends JpaRepository<Keyword, String> {
               AND (:campus = com.woopaca.likeknu.Campus.ALL OR k.device.campus = :campus)
             """)
     List<Device> findSubscribersMatching(@Param("title") String title, @Param("campus") Campus campus);
+
+    /**
+     * 학과 공지는 그 학과를 고른 기기에만 알린다.
+     */
+    @Query("""
+            SELECT DISTINCT k.device
+            FROM Keyword k
+            WHERE LOCATE(k.keyword, LOWER(:title)) > 0
+              AND k.device.isTurnOnNotification = true
+              AND EXISTS (
+                  SELECT 1 FROM DeviceDepartment dd
+                  WHERE dd.device = k.device AND dd.department.id = :departmentId
+              )
+            """)
+    List<Device> findDepartmentSubscribersMatching(@Param("title") String title,
+                                                   @Param("departmentId") Long departmentId);
 }

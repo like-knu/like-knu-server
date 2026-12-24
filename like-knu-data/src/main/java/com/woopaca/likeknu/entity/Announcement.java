@@ -9,6 +9,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import lombok.Builder;
 import lombok.Getter;
 import org.springframework.data.annotation.CreatedDate;
@@ -46,6 +49,11 @@ public class Announcement extends BaseEntity {
     @Column(name = "tag", nullable = false)
     private Tag tag;
 
+    /** 학과 공지를 올린 학과. 학과 공지가 아니면 null */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "department_id")
+    private Department department;
+
     @CreatedDate
     @Column(name = "collected_at")
     private LocalDateTime collectedAt;
@@ -55,7 +63,7 @@ public class Announcement extends BaseEntity {
     }
 
     @Builder
-    public Announcement(String announcementTitle, String announcementUrl, String simpleUrl, LocalDate announcementDate, Campus campus, Category category, Tag tag) {
+    public Announcement(String announcementTitle, String announcementUrl, String simpleUrl, LocalDate announcementDate, Campus campus, Category category, Tag tag, Department department) {
         this();
         this.announcementTitle = announcementTitle;
         this.announcementUrl = announcementUrl;
@@ -64,6 +72,7 @@ public class Announcement extends BaseEntity {
         this.campus = campus;
         this.category = category;
         this.tag = tag;
+        this.department = department;
     }
 
     public void update(String title, Campus campus) {
