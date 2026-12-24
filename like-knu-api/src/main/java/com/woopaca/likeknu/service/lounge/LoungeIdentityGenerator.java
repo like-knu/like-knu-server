@@ -4,11 +4,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.HexFormat;
 
 public final class LoungeIdentityGenerator {
 
     private static final String NICKNAME_SALT = "like-knu-lounge-nickname-v1";
+    private static final String GAME_NICKNAME_SALT = "like-knu-game-nickname-v1";
     private static final String AUTHOR_SALT = "like-knu-lounge-author-v1";
 
     private static final String[] ADJECTIVES = {
@@ -29,7 +31,24 @@ public final class LoungeIdentityGenerator {
     }
 
     public static String generateNickname(String deviceId, LocalDate date) {
-        byte[] digest = sha256(NICKNAME_SALT + ":" + date + ":" + deviceId);
+        return toNickname(sha256(NICKNAME_SALT + ":" + date + ":" + deviceId));
+    }
+
+    /** 게임 순위에 처음 쓰는 닉네임. 라운지 글쓴이를 알아낼 수 없도록 라운지 닉네임과 다르게 만든다. */
+    public static String generateGameNickname(String seed, int attempt) {
+        return toNickname(sha256(GAME_NICKNAME_SALT + ":" + attempt + ":" + seed));
+    }
+
+    /** 이 클래스가 만든 형식의 닉네임인지 여부 */
+    public static boolean isGeneratedNickname(String nickname) {
+        String[] words = nickname.split(" ", -1);
+        return words.length == 3
+                && Arrays.asList(ADJECTIVES).contains(words[0])
+                && Arrays.asList(NOUNS).contains(words[1])
+                && words[2].matches("\\d{2}");
+    }
+
+    private static String toNickname(byte[] digest) {
         int adjectiveIndex = Byte.toUnsignedInt(digest[0]) % ADJECTIVES.length;
         int nounIndex = Byte.toUnsignedInt(digest[1]) % NOUNS.length;
         int number = ((Byte.toUnsignedInt(digest[2]) << 8 | Byte.toUnsignedInt(digest[3])) % 99) + 1;
