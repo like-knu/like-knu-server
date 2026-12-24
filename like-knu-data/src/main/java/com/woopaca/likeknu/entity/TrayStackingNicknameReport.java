@@ -42,6 +42,14 @@ public class TrayStackingNicknameReport {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    /** 어드민에서 확인하고 처리했는지 여부 */
+    @Column(name = "handled", nullable = false)
+    private boolean handled;
+
+    /** 신고가 쌓이거나 어드민에서 초기화해 다시 쓰지 못하게 한 닉네임인지 여부 */
+    @Column(name = "nickname_blocked", nullable = false)
+    private boolean nicknameBlocked;
+
     protected TrayStackingNicknameReport() {
     }
 
@@ -50,5 +58,13 @@ public class TrayStackingNicknameReport {
         this.nickname = nickname;
         this.reporterDeviceId = reporterDeviceId;
         this.createdAt = createdAt;
+    }
+
+    public void markHandled() {
+        this.handled = true;
+    }
+
+    public void blockNickname() {
+        this.nicknameBlocked = true;
     }
 }

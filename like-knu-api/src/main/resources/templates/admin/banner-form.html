@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: page(${bannerId == null ? '새 배너' : '배너 수정'}, 'banners', ~{::section})}">
+<body>
+<section>
+  <p class="message" th:if="${bannerId != null}">배너를 수정해도 이미 닫았거나 두 번 본 사람에게는 다시 보이지 않아요. 모두에게 다시 보여주려면
+    <a th:href="@{/admin/banners/new(copy=${bannerId})}">복사해서 새로 만들어</a> 주세요.</p>
+  <form class="card form" method="post"
+        th:action="${bannerId == null} ? @{/admin/banners} : @{/admin/banners/{id}(id=${bannerId})}">
+    <label>제목
+      <input name="title" maxlength="50" required th:value="${form.title()}"></label>
+    <label>내용
+      <textarea name="body" maxlength="200" rows="3" required th:text="${form.body()}"></textarea></label>
+    <div class="row">
+      <label>시작
+        <input type="datetime-local" name="startsAt" required
+               th:value="${form.startsAt() == null ? '' : #temporals.format(form.startsAt(), 'yyyy-MM-dd''T''HH:mm')}"></label>
+      <label>종료
+        <input type="datetime-local" name="endsAt" required
+               th:value="${form.endsAt() == null ? '' : #temporals.format(form.endsAt(), 'yyyy-MM-dd''T''HH:mm')}"></label>
+    </div>
+    <label>눌렀을 때 열 화면 <small>비워 두면 눌러도 이동하지 않아요.</small>
+      <input name="linkPath" maxlength="200" list="paths" placeholder="/lounge" pattern="/[^\/].*"
+             title="/로 시작하는 앱 화면 주소" autocapitalize="none" th:value="${form.linkPath()}"></label>
+    <datalist id="paths">
+      <option value="/whats-new">새 기능 안내</option>
+      <option value="/lounge">캠퍼스 라운지</option>
+      <option value="/tray-stacking">식판 쌓기</option>
+      <option value="/campus-map">캠퍼스 맵</option>
+      <option value="/restaurant-map">맛집지도</option>
+      <option value="/meal">식당메뉴</option>
+      <option value="/bus">버스</option>
+      <option value="/announcement">공지사항</option>
+      <option value="/calendar">학사일정</option>
+      <option value="/meal-alarm">식단 알림</option>
+      <option value="/schedule-alarm">학사일정 알림</option>
+      <option value="/univ-club">동아리</option>
+      <option value="/websites">학교 사이트</option>
+    </datalist>
+    <label>최소 앱 버전 <small>새로 추가된 화면으로 연결한다면 그 화면이 추가된 버전을 입력해 주세요. 비워 두면 모든 버전에 보여요.</small>
+      <input name="minAppVersion" maxlength="11" placeholder="7.0.1" pattern="\d{1,3}\.\d{1,3}\.\d{1,3}"
+             title="7.0.1 같은 버전" inputmode="decimal" th:value="${form.minAppVersion()}"></label>
+    <div class="actions">
+      <a class="button" href="/admin/banners">취소</a>
+      <button class="primary" th:text="${bannerId == null ? '등록' : '저장'}"></button>
+    </div>
+  </form>
+</section>
+</body>
+</html>

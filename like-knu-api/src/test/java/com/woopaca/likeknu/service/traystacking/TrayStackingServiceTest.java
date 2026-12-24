@@ -1,6 +1,7 @@
 package com.woopaca.likeknu.service.traystacking;
 
 import com.woopaca.likeknu.Campus;
+import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse.CampusScore;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse.Ranker;
@@ -25,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest
-@Import({TrayStackingService.class, TrayStackingNicknameService.class, LoungeContentValidator.class})
+@Import({AdminLinks.class, TrayStackingService.class, TrayStackingNicknameService.class, LoungeContentValidator.class})
 class TrayStackingServiceTest {
 
     /** 월요일 */

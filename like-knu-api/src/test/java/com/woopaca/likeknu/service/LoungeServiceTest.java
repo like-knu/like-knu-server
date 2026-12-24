@@ -5,6 +5,7 @@ import com.woopaca.likeknu.LoungeFilterRuleType;
 import com.woopaca.likeknu.LoungeQuestionDayType;
 import com.woopaca.likeknu.LoungeReactionType;
 import com.woopaca.likeknu.LoungeReportTargetType;
+import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeFeedResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungePostDto;
 import com.woopaca.likeknu.controller.dto.lounge.LoungePreviewResponse;
@@ -49,7 +50,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
-@Import({LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class,
+@Import({AdminLinks.class, LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class,
         LoungeReplyPushService.class, PushNotificationService.class})
 class LoungeServiceTest {
 

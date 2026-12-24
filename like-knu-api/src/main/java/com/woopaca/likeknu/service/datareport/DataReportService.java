@@ -3,11 +3,13 @@ package com.woopaca.likeknu.service.datareport;
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.DataReportReason;
 import com.woopaca.likeknu.DataReportTargetType;
+import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.controller.dto.datareport.DataReportRequest;
 import com.woopaca.likeknu.entity.DataReport;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.external.slack.SlackChannels;
 import com.woopaca.likeknu.external.slack.SlackClient;
+import com.woopaca.likeknu.external.slack.SlackText;
 import com.woopaca.likeknu.repository.DataReportRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import lombok.RequiredArgsConstructor;
@@ -31,11 +33,13 @@ public class DataReportService {
             ● 대상: %s
             ● 유형: %s
             ● 내용: %s
+            %s
             """;
 
     private final DataReportRepository dataReportRepository;
     private final DeviceRepository deviceRepository;
     private final SlackClient slackClient;
+    private final AdminLinks adminLinks;
     private final List<DataReportTargetFinder> targetFinders;
 
     @Transactional
@@ -75,7 +79,8 @@ public class DataReportService {
                 request.targetType().getDescription(),
                 describeTarget(request.targetType(), campus, target, detail),
                 request.reason().getDescription(),
-                content == null ? "-" : escape(content)
+                content == null ? "-" : SlackText.escape(content),
+                adminLinks.feedback()
         ), SlackChannels.REPORT);
     }
 
@@ -83,7 +88,7 @@ public class DataReportService {
                                   String detail) {
         String description = campus.getName() + " "
                 + (target == null ? "(" + targetType.getMissingDescription() + ")" : target.name());
-        return detail == null ? description : description + " · " + escape(detail);
+        return detail == null ? description : description + " · " + SlackText.escape(detail);
     }
 
     private String validateContent(DataReportRequest request) {
@@ -119,10 +124,5 @@ public class DataReportService {
                 .findAny()
                 .flatMap(finder -> finder.find(request.targetId()))
                 .orElseThrow(() -> new BusinessException("제보할 정보를 찾을 수 없어요."));
-    }
-
-    /** 제보 내용으로 Slack 전체 멘션이나 링크를 만들지 못하게 한다. */
-    private String escape(String content) {
-        return content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }

@@ -46,6 +46,10 @@ public class LoungeReport {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    /** 어드민에서 확인하고 처리했는지 여부 */
+    @Column(name = "handled", nullable = false)
+    private boolean handled;
+
     protected LoungeReport() {
     }
 
@@ -57,5 +61,9 @@ public class LoungeReport {
         this.reporterDeviceId = reporterDeviceId;
         this.reason = reason;
         this.createdAt = createdAt == null ? LocalDateTime.now() : createdAt;
+    }
+
+    public void markHandled() {
+        this.handled = true;
     }
 }

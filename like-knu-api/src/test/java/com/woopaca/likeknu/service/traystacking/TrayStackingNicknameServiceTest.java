@@ -2,6 +2,7 @@ package com.woopaca.likeknu.service.traystacking;
 
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.LoungeFilterRuleType;
+import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.entity.LoungeFilterRule;
 import com.woopaca.likeknu.entity.TrayStackingPlayer;
@@ -10,6 +11,7 @@ import com.woopaca.likeknu.external.slack.SlackChannels;
 import com.woopaca.likeknu.external.slack.SlackClient;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.repository.LoungeFilterRuleRepository;
+import com.woopaca.likeknu.repository.TrayStackingNicknameReportRepository;
 import com.woopaca.likeknu.repository.TrayStackingPlayerRepository;
 import com.woopaca.likeknu.service.lounge.LoungeContentValidator;
 import com.woopaca.likeknu.service.lounge.LoungeIdentityGenerator;
@@ -20,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -31,7 +34,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 
 @DataJpaTest
-@Import({TrayStackingService.class, TrayStackingNicknameService.class, LoungeContentValidator.class})
+@Import({AdminLinks.class, TrayStackingService.class, TrayStackingNicknameService.class, LoungeContentValidator.class})
 class TrayStackingNicknameServiceTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 21, 12, 0);
@@ -50,6 +53,9 @@ class TrayStackingNicknameServiceTest {
 
     @Autowired
     private TrayStackingPlayerRepository playerRepository;
+
+    @Autowired
+    private TrayStackingNicknameReportRepository reportRepository;
 
     @Autowired
     private LoungeFilterRuleRepository filterRuleRepository;
@@ -165,6 +171,79 @@ class TrayStackingNicknameServiceTest {
         assertReportRejected("me", "학식왕", "내 닉네임");
         assertReportRejected("fake", "학식왕", "기기 정보");
         assertReportRejected("me", nicknameOf("other"), "자동으로 정해진");
+    }
+
+    @Test
+    @DisplayName("어드민에서 초기화한 닉네임은 신고가 5번 미만이어도 다시 쓸 수 없다")
+    void resetsNicknameByAdmin() {
+        nicknameService.changeAt("me", "이상한이름", NOW.minusDays(1));
+        nicknameService.reportAt("r1", "이상한이름", NOW);
+        Long reportId = reportRepository.findAll().get(0).getId();
+
+        nicknameService.resetByAdminAt(reportId, NOW);
+
+        assertThat(LoungeIdentityGenerator.isGeneratedNickname(nicknameOf("me"))).isTrue();
+        assertThat(reportRepository.countUnhandledNicknames()).isZero();
+        assertRejected("me", "이상한이름", NOW.plusDays(1), "더 이상 쓸 수 없는");
+    }
+
+    @Test
+    @DisplayName("신고받은 뒤 이미 바꿨으면 지금 닉네임은 그대로 두고, 문제없음으로 처리하면 계속 쓸 수 있다")
+    void keepsCurrentNicknameWhenHandledByAdmin() {
+        nicknameService.changeAt("me", "이상한이름", NOW.minusDays(2));
+        nicknameService.reportAt("r1", "이상한이름", NOW.minusDays(2));
+        nicknameService.changeAt("me", "학식왕", NOW.minusDays(1));
+        Long reportId = reportRepository.findAll().get(0).getId();
+
+        nicknameService.dismissByAdmin(reportId);
+        assertThat(reportRepository.countUnhandledNicknames()).isZero();
+        assertThat(nicknameOf("me")).isEqualTo("학식왕");
+
+        nicknameService.resetByAdminAt(reportId, NOW);
+        assertThat(nicknameOf("me")).isEqualTo("학식왕");
+        assertRejected("me", "이상한이름", NOW, "더 이상 쓸 수 없는");
+    }
+
+    @Test
+    @DisplayName("문제없음으로 처리한 신고는 더 세지 않고, 다른 닉네임으로 바꿨다가 돌아와도 마찬가지다")
+    void ignoresDismissedReports() {
+        nicknameService.changeAt("me", "학식왕", NOW.minusDays(3));
+        for (String reporter : List.of("r1", "r2", "r3", "r4")) {
+            nicknameService.reportAt(reporter, "학식왕", NOW.minusDays(3));
+        }
+        nicknameService.dismissByAdmin(reportRepository.findAll().get(0).getId());
+
+        nicknameService.reportAt("r5", "학식왕", NOW.minusDays(3));
+        assertThat(nicknameOf("me")).isEqualTo("학식왕");
+
+        nicknameService.changeAt("me", "급식왕", NOW.minusDays(2));
+        nicknameService.changeAt("me", "학식왕", NOW.minusDays(1));
+        assertThat(playerRepository.findById("me").orElseThrow().getNicknameReportCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("신고 5번으로 초기화된 닉네임은 확인 완료로 처리해도 다시 쓸 수 없다")
+    void keepsBlockedAfterDismiss() {
+        nicknameService.changeAt("me", "이상한이름", NOW.minusDays(1));
+        for (String reporter : List.of("r1", "r2", "r3", "r4", "r5")) {
+            nicknameService.reportAt(reporter, "이상한이름", NOW.minusDays(1));
+        }
+        nicknameService.dismissByAdmin(reportRepository.findAll().get(0).getId());
+
+        assertRejected("me", "이상한이름", NOW, "더 이상 쓸 수 없는");
+    }
+
+    @Test
+    @DisplayName("두 사람이 같은 닉네임으로 신고받으면 따로 센다")
+    void countsSameNicknamePerPlayer() {
+        nicknameService.changeAt("me", "이상한이름", NOW.minusDays(1));
+        nicknameService.reportAt("r1", "이상한이름", NOW.minusDays(1));
+        nicknameService.changeAt("me", "학식왕", NOW);
+        nicknameService.changeAt("other", "이상한이름", NOW);
+        nicknameService.reportAt("r1", "이상한이름", NOW);
+
+        assertThat(reportRepository.countUnhandledNicknames()).isEqualTo(2);
+        assertThat(reportRepository.findUnhandledLatestIds(PageRequest.of(0, 20))).hasSize(2);
     }
 
     private String nicknameOf(String deviceId) {

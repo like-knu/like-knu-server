@@ -9,7 +9,7 @@ public interface ReleaseVersionRepository extends JpaRepository<ReleaseVersion, 
     @Query("""
             SELECT rv
             FROM ReleaseVersion rv
-            ORDER BY rv.releaseDate DESC
+            ORDER BY rv.releaseDate DESC, rv.id DESC
             LIMIT 1
             """)
     ReleaseVersion findLatestVersion();

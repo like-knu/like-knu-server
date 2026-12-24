@@ -57,4 +57,18 @@ public class HomeBanner {
         this.active = active;
         this.createdAt = LocalDateTime.now();
     }
+
+    public void update(String title, String body, String linkPath, String minAppVersion,
+                       LocalDateTime startsAt, LocalDateTime endsAt) {
+        this.title = title;
+        this.body = body;
+        this.linkPath = linkPath;
+        this.minAppVersion = minAppVersion;
+        this.startsAt = startsAt;
+        this.endsAt = endsAt;
+    }
+
+    public void changeActive(boolean active) {
+        this.active = active;
+    }
 }

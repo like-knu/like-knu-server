@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.service.traystacking;
 
+import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.entity.TrayStackingNicknameReport;
 import com.woopaca.likeknu.entity.TrayStackingPlayer;
 import com.woopaca.likeknu.exception.BusinessException;
@@ -46,6 +47,7 @@ public class TrayStackingNicknameService {
     private final TrayStackingNicknameReportRepository reportRepository;
     private final LoungeContentValidator contentValidator;
     private final SlackClient slackClient;
+    private final AdminLinks adminLinks;
 
     /** 앱에서 '다시 뽑기'를 누르면 보여줄 닉네임 */
     public String generateRandom() {
@@ -83,10 +85,10 @@ public class TrayStackingNicknameService {
             throw new BusinessException("다른 사람이 쓰고 있는 닉네임이에요.");
         }
         // 이미 신고한 사람은 같은 닉네임을 다시 신고할 수 없으므로, 신고가 쌓여 초기화된 닉네임은 다시 쓰지 못하게 한다.
-        int reportCount = reportRepository.countByDeviceIdAndNickname(deviceId, nickname);
-        if (reportCount >= TrayStackingPlayer.NICKNAME_RESET_REPORT_THRESHOLD) {
+        if (reportRepository.existsByDeviceIdAndNicknameAndNicknameBlockedTrue(deviceId, nickname)) {
             throw new BusinessException("신고가 쌓여 더 이상 쓸 수 없는 닉네임이에요.");
         }
+        int reportCount = reportRepository.countByDeviceIdAndNicknameAndHandledFalse(deviceId, nickname);
         player.changeNickname(nickname, reportCount, now);
         try {
             playerRepository.saveAndFlush(player);
@@ -126,11 +128,14 @@ public class TrayStackingNicknameService {
         boolean isReset = reportCount >= TrayStackingPlayer.NICKNAME_RESET_REPORT_THRESHOLD;
         if (isReset) {
             player.changeNickname(generate(player.getDeviceId()), 0, now);
+            reportRepository.findAllByDeviceIdAndNickname(player.getDeviceId(), reportedNickname)
+                    .forEach(TrayStackingNicknameReport::blockNickname);
         }
 
         slackClient.sendMessageAsync(String.format(
-                "🚨 *식판 쌓기 닉네임 신고 접수*\n• 닉네임: %s\n• 누적 신고: %d회%s",
-                reportedNickname, reportCount, isReset ? " *(5회 누적, 자동 닉네임으로 변경됨)*" : ""
+                "🚨 *식판 쌓기 닉네임 신고 접수*\n• 닉네임: %s\n• 누적 신고: %d회%s\n%s",
+                reportedNickname, reportCount, isReset ? " *(5회 누적, 자동 닉네임으로 변경됨)*" : "",
+                adminLinks.reports()
         ), SlackChannels.REPORT);
     }
 
@@ -152,5 +157,39 @@ public class TrayStackingNicknameService {
             throw new BusinessException("운영자로 오해할 수 있는 닉네임은 쓸 수 없어요.");
         }
         return contentValidator.normalizeAndValidate(nickname, MAX_LENGTH);
+    }
+
+    /** 어드민에서 닉네임을 초기화한다. 신고받은 뒤에 이미 다른 닉네임으로 바꿨으면 다시 쓰지 못하게만 한다. */
+    @Transactional
+    public void resetByAdmin(Long reportId) {
+        resetByAdminAt(reportId, LocalDateTime.now(SEOUL));
+    }
+
+    void resetByAdminAt(Long reportId, LocalDateTime now) {
+        TrayStackingNicknameReport report = findReport(reportId);
+        playerRepository.findByIdForUpdate(report.getDeviceId())
+                .filter(player -> player.getNickname().equalsIgnoreCase(report.getNickname()))
+                .ifPresent(player -> player.changeNickname(generate(player.getDeviceId()), 0, now));
+        reportRepository.findAllByDeviceIdAndNickname(report.getDeviceId(), report.getNickname())
+                .forEach(it -> {
+                    it.blockNickname();
+                    it.markHandled();
+                });
+    }
+
+    /** 처리한 신고는 더 세지 않는다. 이미 다시 쓰지 못하게 된 닉네임은 그대로 막아 둔다. */
+    @Transactional
+    public void dismissByAdmin(Long reportId) {
+        TrayStackingNicknameReport report = findReport(reportId);
+        playerRepository.findByIdForUpdate(report.getDeviceId())
+                .filter(player -> player.getNickname().equalsIgnoreCase(report.getNickname()))
+                .ifPresent(TrayStackingPlayer::clearNicknameReports);
+        reportRepository.findAllByDeviceIdAndNickname(report.getDeviceId(), report.getNickname())
+                .forEach(TrayStackingNicknameReport::markHandled);
+    }
+
+    private TrayStackingNicknameReport findReport(Long reportId) {
+        return reportRepository.findById(reportId)
+                .orElseThrow(() -> new BusinessException("신고를 찾을 수 없어요."));
     }
 }

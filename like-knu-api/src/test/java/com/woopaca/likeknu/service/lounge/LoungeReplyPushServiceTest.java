@@ -2,6 +2,7 @@ package com.woopaca.likeknu.service.lounge;
 
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.LoungeReportTargetType;
+import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.controller.dto.base.PageDto;
 import com.woopaca.likeknu.controller.dto.notification.NotificationListResponse;
 import com.woopaca.likeknu.entity.Device;
@@ -37,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @RecordApplicationEvents
 @DataJpaTest
-@Import({LoungeReplyPushService.class, LoungeNotificationSettingService.class, PushNotificationService.class,
+@Import({AdminLinks.class, LoungeReplyPushService.class, LoungeNotificationSettingService.class, PushNotificationService.class,
         NotificationService.class, LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class})
 class LoungeReplyPushServiceTest {
 

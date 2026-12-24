@@ -86,4 +86,8 @@ public class DataReport {
         this.content = content;
         this.createdAt = LocalDateTime.now();
     }
+
+    public void changeHandled(boolean handled) {
+        this.handled = handled;
+    }
 }

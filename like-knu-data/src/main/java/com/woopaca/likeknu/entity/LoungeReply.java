@@ -83,4 +83,14 @@ public class LoungeReply {
     public void markDeleted() {
         this.deleted = true;
     }
+
+    public void hide() {
+        this.hidden = true;
+    }
+
+    /** 신고 횟수를 되돌리지 않으면 다음 신고 한 번에 다시 숨겨진다. */
+    public void restore() {
+        this.hidden = false;
+        this.reportCount = 0;
+    }
 }

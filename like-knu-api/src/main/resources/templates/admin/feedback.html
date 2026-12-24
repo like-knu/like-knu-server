@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('제보·건의', 'feedback', ~{::section})}">
+<body>
+<section>
+  <div class="tabs">
+    <a href="/admin/feedback" th:aria-current="${type == 'data'} ? 'true'"><span>정보 제보</span>
+      <b class="count" th:if="${counts.dataReport() > 0}" th:text="${counts.dataReport()}"></b></a>
+    <a href="/admin/feedback?type=suggestion" th:aria-current="${type == 'suggestion'} ? 'true'"><span>건의</span>
+      <b class="count" th:if="${counts.suggestion() > 0}" th:text="${counts.suggestion()}"></b></a>
+  </div>
+  <div th:replace="~{admin/parts :: handledFilter('/admin/feedback')}"></div>
+  <p th:replace="~{admin/parts :: empty}"></p>
+
+  <article class="card" th:each="item : ${items}">
+    <th:block th:if="${type == 'data'}">
+      <div class="badges">
+        <span class="badge" th:text="${item.targetType.description}"></span>
+        <span class="badge" th:text="${item.campus.name}"></span>
+      </div>
+      <p class="content"><strong th:text="${item.targetName ?: item.targetType.missingDescription}"></strong></p>
+      <p class="meta" th:if="${item.targetDetail}" th:text="${item.targetDetail}"></p>
+      <p class="reason" th:text="${item.reason.description}"></p>
+    </th:block>
+    <p class="content" th:if="${item.content}" th:text="${item.content}"></p>
+    <p class="meta" th:text="${#temporals.format(item.createdAt, 'yyyy년 M월 d일 HH:mm')}"></p>
+    <form class="actions" method="post" th:action="@{/admin/feedback/{type}/{id}(type=${type},id=${item.id})}">
+      <input type="hidden" name="handled" th:value="${!handled}">
+      <button th:text="${handled ? '처리 전으로 되돌리기' : '완료로 표시'}"></button>
+    </form>
+  </article>
+  <nav th:replace="~{admin/parts :: pager('/admin/feedback')}"></nav>
+</section>
+</body>
+</html>
