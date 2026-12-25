@@ -1,4 +1,25 @@
 spring:
+  # 챗봇은 secrets에서 spring.ai.model.chat=anthropic과 spring.ai.anthropic.api-key를 함께 넣은 환경에서만 켜진다.
+  # 뒤에 오는 설정이 앞의 값을 덮으므로, secrets에서 바꿀 수 있게 맨 앞에 둔다.
+  ai:
+    model:
+      chat: none
+    anthropic:
+      timeout: 60s
+      max-retries: 1
+      chat:
+        model: claude-haiku-5-5
+        max-tokens: 4096
+        cache-options:
+          strategy: SYSTEM_AND_TOOLS
+    tools:
+      limits:
+        max-total-tool-calls: 5
+        on-limit-exceeded: RETURN_ERROR_RESPONSE
+
+---
+
+spring:
   config:
     activate:
       on-profile: local
@@ -42,5 +63,9 @@ spring:
   # 이미 배포된 앱이 받는 JSON과 보내는 요청이 달라지지 않게 Jackson 2의 기본 규칙을 유지한다.
   jackson:
     use-jackson2-defaults: true
+  # 챗봇의 답변 제한 시간(60초)보다 길게 두어 앱에 안내를 보내고 끝낼 수 있게 한다.
+  mvc:
+    async:
+      request-timeout: 90s
   profiles:
     active: local

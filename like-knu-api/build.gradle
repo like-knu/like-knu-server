@@ -5,6 +5,8 @@ dependencies {
     implementation project(':like-knu-common')
     implementation project(':like-knu-external')
     implementation project(':univ-club')
+    implementation platform('org.springframework.ai:spring-ai-bom:2.1.1')
+    implementation 'org.springframework.ai:spring-ai-starter-model-anthropic'
 }
 
 jar {

@@ -1,0 +1,126 @@
+package com.woopaca.likeknu.service.chat;
+
+import com.woopaca.likeknu.ChatMessageStatus;
+import org.springframework.ai.chat.metadata.FinishReasonCategory;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.util.StringUtils;
+import reactor.core.Disposable;
+import reactor.core.Disposables;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Sinks;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 만들고 있는 답변 하나. AI, 도구, 중지 요청이 서로 다른 스레드에서 부르므로 모든 상태를 잠그고 바꾼다.
+ * 앱의 연결이 끊겨도 이벤트만 버려지고 내용은 계속 쌓인다.
+ */
+class ChatAnswer {
+
+    private static final String TRUNCATED_NOTICE = "\n\n(답변이 길어 여기까지만 보여드려요.)";
+
+    private final Sinks.Many<ChatEvent> events = Sinks.many().unicast().onBackpressureBuffer();
+    private final Disposable.Swap aiSubscription = Disposables.swap();
+    private final StringBuilder content = new StringBuilder();
+    private final Set<ChatSource> sources = new LinkedHashSet<>();
+    private FinishReasonCategory finishReason = FinishReasonCategory.UNSPECIFIED;
+    private boolean closed;
+
+    ChatAnswer(ChatTurn turn) {
+        emit(new ChatEvent.Created(turn.conversationId(), turn.messageId()));
+    }
+
+    Flux<ChatEvent> events() {
+        return events.asFlux();
+    }
+
+    void follow(Disposable subscription) {
+        aiSubscription.update(subscription);
+    }
+
+    void cancelAi() {
+        aiSubscription.dispose();
+    }
+
+    synchronized void append(ChatResponse response) {
+        if (closed || response.getResult() == null) {
+            return;
+        }
+        FinishReasonCategory reason = response.getResult().getMetadata().getFinishReasonCategory();
+        if (reason != FinishReasonCategory.UNSPECIFIED) {
+            finishReason = reason;
+        }
+        appendText(response.getResult().getOutput().getText());
+    }
+
+    synchronized void showStatus(String message) {
+        if (closed) {
+            return;
+        }
+        // 도구를 부르기 전에 한 말과 조회한 뒤의 답변이 붙지 않게 한다.
+        if (!content.isEmpty() && content.charAt(content.length() - 1) != '\n') {
+            appendText("\n\n");
+        }
+        emit(new ChatEvent.Status(message));
+    }
+
+    synchronized void addSource(ChatSource source) {
+        sources.add(source);
+    }
+
+    /**
+     * 더는 내용이 바뀌지 않게 닫는다. AI의 완료와 중지 요청이 겹치면 먼저 부른 쪽만 결과를 받는다.
+     *
+     * @return 저장할 결과. 이미 닫혔으면 null
+     */
+    synchronized Result close(ChatMessageStatus requested) {
+        if (closed) {
+            return null;
+        }
+        boolean isUnusable = finishReason == FinishReasonCategory.FILTERED || !StringUtils.hasText(content);
+        ChatMessageStatus status = requested == ChatMessageStatus.COMPLETED && isUnusable
+                ? ChatMessageStatus.FAILED : requested;
+        if (status == ChatMessageStatus.COMPLETED && finishReason == FinishReasonCategory.TRUNCATED) {
+            appendText(TRUNCATED_NOTICE);
+        }
+        closed = true;
+        return new Result(status, content.toString().strip(),
+                status == ChatMessageStatus.FAILED ? List.of() : List.copyOf(sources),
+                finishReason == FinishReasonCategory.FILTERED);
+    }
+
+    /** 결과를 저장한 뒤에 부른다. 앱이 마지막 이벤트를 받고 바로 다시 불러와도 끝난 답변이 보인다. */
+    synchronized void complete(Result result, String failureMessage) {
+        if (result.status() == ChatMessageStatus.FAILED) {
+            emit(new ChatEvent.Failed(failureMessage));
+        } else {
+            if (!result.sources().isEmpty()) {
+                emit(new ChatEvent.Sources(result.sources()));
+            }
+            emit(new ChatEvent.Done(result.status()));
+        }
+        events.tryEmitComplete();
+    }
+
+    private void appendText(String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        content.append(text);
+        emit(new ChatEvent.Delta(text));
+    }
+
+    /** 앱이 떠났으면 전달에 실패하지만 답변은 계속 만들어야 하므로 결과를 확인하지 않는다. */
+    private void emit(ChatEvent event) {
+        events.tryEmitNext(event);
+    }
+
+    record Result(ChatMessageStatus status, String content, List<ChatSource> sources, boolean isRefused) {
+
+        Result toFailed() {
+            return new Result(ChatMessageStatus.FAILED, content, List.of(), false);
+        }
+    }
+}

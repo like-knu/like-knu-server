@@ -1,0 +1,177 @@
+package com.woopaca.likeknu.service.chat;
+
+import com.woopaca.likeknu.ChatMessageStatus;
+import com.woopaca.likeknu.ChatRole;
+import com.woopaca.likeknu.controller.dto.chat.ChatConversationResponse;
+import com.woopaca.likeknu.controller.dto.chat.ChatStatusResponse.InProgress;
+import com.woopaca.likeknu.entity.ChatConversation;
+import com.woopaca.likeknu.entity.ChatMessage;
+import com.woopaca.likeknu.entity.Device;
+import com.woopaca.likeknu.exception.BusinessException;
+import com.woopaca.likeknu.repository.ChatConversationRepository;
+import com.woopaca.likeknu.repository.ChatMessageRepository;
+import com.woopaca.likeknu.repository.DeviceRepository;
+import com.woopaca.likeknu.service.chat.ChatTurn.Exchange;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 대화를 저장하고 불러온다. AI를 기다리는 동안 DB 연결을 잡지 않도록 답변을 만드는 일과 나눠 둔다.
+ */
+@Transactional(readOnly = true)
+@Service
+@RequiredArgsConstructor
+public class ChatConversationService {
+
+    static final int MAX_QUESTION_LENGTH = 300;
+    /** 이보다 오래 진행 중이면 서버가 꺼져 끝내지 못한 답변으로 본다. */
+    static final Duration ANSWER_EXPIRY = Duration.ofMinutes(2);
+    private static final int MAX_HISTORY_MESSAGES = 10;
+
+    private final ChatConversationRepository conversationRepository;
+    private final ChatMessageRepository messageRepository;
+    private final DeviceRepository deviceRepository;
+    private final ObjectMapper objectMapper;
+
+    /**
+     * 질문과 빈 답변을 저장한다. 한 기기에서 동시에 하나만 진행되도록 기기 행을 잠그고 확인한다.
+     */
+    @Transactional
+    public ChatTurn begin(String deviceId, String conversationId, String content) {
+        String question = validateQuestion(content);
+        if (!StringUtils.hasText(deviceId)) {
+            throw new BusinessException("기기 정보를 확인할 수 없어요.");
+        }
+        Device device = deviceRepository.findByIdForUpdate(deviceId)
+                .orElseThrow(() -> new BusinessException("기기 정보를 확인할 수 없어요. 앱을 다시 실행해 주세요."));
+        if (findInProgress(deviceId).isPresent()) {
+            throw new BusinessException("아직 답변을 만들고 있어요. 끝난 뒤에 다시 질문해 주세요.");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        ChatConversation conversation = StringUtils.hasText(conversationId)
+                ? findConversation(deviceId, conversationId)
+                : conversationRepository.save(new ChatConversation(device, now));
+        conversation.use(now);
+        List<Exchange> history = findHistory(conversation);
+
+        messageRepository.save(ChatMessage.question(conversation, question, now));
+        ChatMessage answer = messageRepository.save(ChatMessage.pendingAnswer(conversation, now));
+        return new ChatTurn(conversation.getPublicId(), answer.getId(), device.getCampus(), question, history);
+    }
+
+    @Transactional
+    public void finish(Long messageId, ChatMessageStatus status, String content, List<ChatSource> sources) {
+        // 답변을 만드는 동안 학생이 대화를 지웠으면 저장할 곳이 없다.
+        messageRepository.findById(messageId)
+                .ifPresent(message -> message.finish(status, content,
+                        sources.isEmpty() ? null : objectMapper.writeValueAsString(sources)));
+    }
+
+    /** 답변을 만들던 서버가 꺼져 진행 중으로만 남은 답변을 중지로 바꿔, 바로 다시 질문할 수 있게 한다. */
+    @Transactional
+    public void stopInterrupted(Long messageId) {
+        messageRepository.findById(messageId)
+                .filter(message -> message.getStatus() == ChatMessageStatus.IN_PROGRESS)
+                .ifPresent(message -> message.finish(
+                        ChatMessageStatus.STOPPED, message.getContent(), message.getSources()));
+    }
+
+    public Optional<InProgress> getInProgress(String deviceId) {
+        return findInProgress(deviceId)
+                .map(message -> new InProgress(message.getConversation().getPublicId(), message.getId()));
+    }
+
+    public ChatConversationResponse getConversation(String deviceId, String conversationId) {
+        ChatConversation conversation = findConversation(deviceId, conversationId);
+        List<ChatConversationResponse.Message> messages = messageRepository
+                .findByConversationOrderByIdAsc(conversation)
+                .stream()
+                .map(message -> new ChatConversationResponse.Message(message.getId(), message.getRole(),
+                        currentStatus(message), message.getContent(), readSources(message), message.getCreatedAt()))
+                .toList();
+        return new ChatConversationResponse(conversation.getPublicId(), messages);
+    }
+
+    @Transactional
+    public List<Long> deleteConversation(String deviceId, String conversationId) {
+        ChatConversation conversation = findConversation(deviceId, conversationId);
+        List<Long> inProgressIds = messageRepository.findByConversationOrderByIdAsc(conversation)
+                .stream()
+                .filter(message -> message.getStatus() == ChatMessageStatus.IN_PROGRESS)
+                .map(ChatMessage::getId)
+                .toList();
+        messageRepository.deleteByConversationId(conversation.getId());
+        conversationRepository.deleteConversation(conversation.getId());
+        return inProgressIds;
+    }
+
+    public void validateOwner(String deviceId, Long messageId) {
+        messageRepository.findByIdAndConversation_Device_Id(messageId, deviceId)
+                .orElseThrow(() -> new BusinessException("답변을 찾을 수 없어요."));
+    }
+
+    private String validateQuestion(String content) {
+        if (!StringUtils.hasText(content)) {
+            throw new BusinessException("질문을 입력해 주세요.");
+        }
+        String question = content.strip();
+        if (question.length() > MAX_QUESTION_LENGTH) {
+            throw new BusinessException("질문은 " + MAX_QUESTION_LENGTH + "자까지 입력할 수 있어요.");
+        }
+        return question;
+    }
+
+    private Optional<ChatMessage> findInProgress(String deviceId) {
+        return messageRepository.findFirstByConversation_Device_IdAndStatusAndCreatedAtAfterOrderByIdDesc(
+                deviceId, ChatMessageStatus.IN_PROGRESS, LocalDateTime.now().minus(ANSWER_EXPIRY));
+    }
+
+    private ChatConversation findConversation(String deviceId, String conversationId) {
+        return conversationRepository.findByPublicIdAndDevice_Id(conversationId, deviceId)
+                .orElseThrow(() -> new BusinessException("대화를 찾을 수 없어요."));
+    }
+
+    /** 답변이 없는 질문은 AI가 다시 답하려 하지 않게 이력에서 뺀다. */
+    private List<Exchange> findHistory(ChatConversation conversation) {
+        List<ChatMessage> recent = new ArrayList<>(
+                messageRepository.findByConversationOrderByIdDesc(conversation, Limit.of(MAX_HISTORY_MESSAGES)));
+        List<Exchange> history = new ArrayList<>();
+        for (int i = recent.size() - 1; i > 0; i--) {
+            ChatMessage question = recent.get(i);
+            ChatMessage answer = recent.get(i - 1);
+            boolean isAnswered = answer.getStatus() == ChatMessageStatus.COMPLETED
+                    || answer.getStatus() == ChatMessageStatus.STOPPED;
+            if (question.getRole() == ChatRole.USER && answer.getRole() == ChatRole.ASSISTANT
+                    && isAnswered && StringUtils.hasText(answer.getContent())) {
+                history.add(new Exchange(question.getContent(), answer.getContent()));
+            }
+        }
+        return history;
+    }
+
+    private ChatMessageStatus currentStatus(ChatMessage message) {
+        boolean isExpired = message.getStatus() == ChatMessageStatus.IN_PROGRESS
+                && message.getCreatedAt().isBefore(LocalDateTime.now().minus(ANSWER_EXPIRY));
+        return isExpired ? ChatMessageStatus.FAILED : message.getStatus();
+    }
+
+    private List<ChatSource> readSources(ChatMessage message) {
+        if (message.getSources() == null) {
+            return List.of();
+        }
+        return objectMapper.readValue(message.getSources(), new TypeReference<>() {
+        });
+    }
+}

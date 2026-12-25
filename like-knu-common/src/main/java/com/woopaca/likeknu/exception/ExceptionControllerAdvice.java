@@ -5,6 +5,8 @@ import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
@@ -30,9 +32,15 @@ public class ExceptionControllerAdvice {
 
     @ExceptionHandler(value = ClientAbortException.class)
     protected ResponseEntity<String> clientAbortExceptionHandler(ClientAbortException exception) {
-        log.error("ClientAbortException: {}", exception.getMessage());
+        log.debug("ClientAbortException: {}", exception.getMessage());
         return ResponseEntity.ok()
                 .build();
+    }
+
+    /** 답변을 스트리밍하는 중에 앱이 떠났거나 시간이 지났다. 이미 응답을 시작해 본문을 쓸 수 없다. */
+    @ExceptionHandler(value = {AsyncRequestNotUsableException.class, AsyncRequestTimeoutException.class})
+    protected void asyncRequestExceptionHandler(Exception exception) {
+        log.debug("{}: {}", exception.getClass().getSimpleName(), exception.getMessage());
     }
 
     @ExceptionHandler(value = Exception.class)

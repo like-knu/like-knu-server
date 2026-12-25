@@ -1,0 +1,80 @@
+package com.woopaca.likeknu.entity;
+
+import com.woopaca.likeknu.ChatMessageStatus;
+import com.woopaca.likeknu.ChatRole;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.time.LocalDateTime;
+
+@Getter
+@Table(name = "chat_message")
+@Entity
+public class ChatMessage {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "conversation_id", nullable = false)
+    private ChatConversation conversation;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "role", nullable = false, length = 20)
+    private ChatRole role;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "status", nullable = false, length = 20)
+    private ChatMessageStatus status;
+
+    @Column(name = "content", nullable = false, columnDefinition = "TEXT")
+    private String content;
+
+    /** 답변에 사용한 앱 화면 정보(JSON 배열) */
+    @Column(name = "sources", columnDefinition = "TEXT")
+    private String sources;
+
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
+
+    protected ChatMessage() {
+    }
+
+    private ChatMessage(ChatConversation conversation, ChatRole role, ChatMessageStatus status, String content,
+                        LocalDateTime now) {
+        this.conversation = conversation;
+        this.role = role;
+        this.status = status;
+        this.content = content;
+        this.createdAt = now;
+    }
+
+    public static ChatMessage question(ChatConversation conversation, String content, LocalDateTime now) {
+        return new ChatMessage(conversation, ChatRole.USER, ChatMessageStatus.COMPLETED, content, now);
+    }
+
+    public static ChatMessage pendingAnswer(ChatConversation conversation, LocalDateTime now) {
+        return new ChatMessage(conversation, ChatRole.ASSISTANT, ChatMessageStatus.IN_PROGRESS, "", now);
+    }
+
+    public void finish(ChatMessageStatus status, String content, String sources) {
+        this.status = status;
+        this.content = content;
+        this.sources = sources;
+    }
+}
