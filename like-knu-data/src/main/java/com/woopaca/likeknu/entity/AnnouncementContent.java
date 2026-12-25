@@ -37,6 +37,10 @@ public class AnnouncementContent {
     @Column(name = "attachments", columnDefinition = "TEXT")
     private String attachments;
 
+    /** 학교 홈페이지에서 삭제된 공지. 본문은 빈 문자열이다. */
+    @Column(name = "is_deleted", nullable = false)
+    private boolean deleted;
+
     @Column(name = "fetched_at", nullable = false)
     private LocalDateTime fetchedAt;
 
@@ -45,12 +49,13 @@ public class AnnouncementContent {
 
     @Builder
     public AnnouncementContent(String announcementId, String title, String content, boolean hasImage,
-                               List<String> attachments, LocalDateTime fetchedAt) {
+                               List<String> attachments, boolean deleted, LocalDateTime fetchedAt) {
         this.announcementId = announcementId;
         this.title = title;
         this.content = content;
         this.hasImage = hasImage;
         this.attachments = attachments.isEmpty() ? null : String.join("\n", attachments);
+        this.deleted = deleted;
         this.fetchedAt = fetchedAt;
     }
 

@@ -3,12 +3,15 @@ package com.woopaca.likeknu.service.chat;
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.Category;
 import com.woopaca.likeknu.entity.Announcement;
+import com.woopaca.likeknu.entity.AnnouncementContent;
 import com.woopaca.likeknu.entity.Department;
 import com.woopaca.likeknu.repository.AnnouncementRepository;
 import com.woopaca.likeknu.repository.DepartmentRepository;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Order;
@@ -25,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 /**
  * 챗봇용 공지 검색. 띄어쓰기를 무시하고, 모든 단어가 맞는 공지가 없으면 일부만 맞는 공지를 찾는다.
@@ -38,32 +42,77 @@ class AnnouncementFinder {
     static final int MAX_ONGOING_RESULTS = 15;
     /** 일부만 맞는 공지를 고를 때 단어마다 살펴볼 최신 공지 수 */
     private static final int CANDIDATES_PER_WORD = 100;
+    private static final int MAX_DELETED_RESULTS = 3;
     private static final Sort LATEST = Sort.by(Order.desc("announcementDate"), Order.desc("collectedAt"));
 
     /** 제목에 거의 항상 있거나 아예 없어서 찾는 데 도움이 되지 않는 말 */
     private static final Set<String> IGNORED_WORDS = Set.of("공지", "공지사항", "안내", "관련", "최근", "최신");
+    /** 진행 중인 것을 찾을 때는 "신청"으로 물어도 제목에는 "모집"이나 "선발"로 적혀 있을 수 있다. */
+    private static final Set<String> IGNORED_ONGOING_WORDS = Set.of(
+            "신청", "모집", "접수", "선발", "참가", "참여", "진행", "진행중", "가능", "기간");
+    private static final String SCHOLARSHIP_STUDENT = "장학생";
+    private static final List<String> SCHOLARSHIP = List.of("장학금", SCHOLARSHIP_STUDENT);
     private static final List<String> RESULT_WORDS = List.of("결과", "수상자", "당첨", "합격자");
     /** "수시합격자 입실신청"처럼 결과를 뜻하는 말 뒤에 나오면 끝난 일이 아니다. */
     private static final List<String> NEXT_STEP_WORDS = List.of("신청", "모집", "개최");
     /** 학생이 쓰는 말과 공지 제목의 말이 다른 경우 */
-    private static final Map<String, List<String>> SYNONYMS = Map.of(
-            "기숙사", List.of("기숙사", "생활관"),
-            "생활관", List.of("생활관", "기숙사"),
-            "입사", List.of("입사", "입실"),
-            "퇴사", List.of("퇴사", "퇴실"),
-            "알바", List.of("알바", "아르바이트", "근로"),
-            "아르바이트", List.of("아르바이트", "알바", "근로"),
-            "공모전", List.of("공모전", "경진대회"),
-            "국장", List.of("국가장학금"),
-            "계절학기", List.of("계절학기", "계절수업"),
-            "계절수업", List.of("계절수업", "계절학기"));
+    private static final Map<String, List<String>> SYNONYMS = Map.ofEntries(
+            Map.entry("기숙사", List.of("기숙사", "생활관")),
+            Map.entry("생활관", List.of("생활관", "기숙사")),
+            Map.entry("입사", List.of("입사", "입실")),
+            Map.entry("퇴사", List.of("퇴사", "퇴실")),
+            Map.entry("알바", List.of("알바", "아르바이트", "근로")),
+            Map.entry("아르바이트", List.of("아르바이트", "알바", "근로")),
+            Map.entry("공모전", List.of("공모전", "경진대회")),
+            Map.entry("장학금", SCHOLARSHIP),
+            Map.entry("국장", List.of("국가장학금")),
+            Map.entry("계절학기", List.of("계절학기", "계절수업")),
+            Map.entry("계절수업", List.of("계절수업", "계절학기")));
 
     private final AnnouncementRepository announcementRepository;
     private final DepartmentRepository departmentRepository;
 
+    /** 쉼표로 나눈 주제는 따로 찾아 번갈아 고른다. 공지가 많은 주제가 다른 주제를 밀어내지 않게 한다. */
     Found find(String keyword, Scope scope) {
-        List<List<String>> words = toWords(keyword);
-        Specification<Announcement> scoped = inScope(scope);
+        List<Found> topics = Arrays.stream(keyword == null ? new String[0] : keyword.split(","))
+                .map(topic -> toWords(topic, scope.since() != null))
+                .filter(words -> !words.isEmpty())
+                .distinct()
+                .map(words -> findTopic(words, scope))
+                .toList();
+        if (topics.isEmpty()) {
+            return findTopic(List.of(), scope);
+        }
+        if (topics.size() == 1) {
+            return topics.get(0);
+        }
+        List<Announcement> found = IntStream.range(0, scope.limit())
+                .boxed()
+                .flatMap(i -> topics.stream()
+                        .filter(topic -> i < topic.announcements().size())
+                        .map(topic -> topic.announcements().get(i)))
+                .distinct()
+                .limit(scope.limit())
+                .sorted(Comparator.comparing(Announcement::getAnnouncementDate, Comparator.reverseOrder()))
+                .toList();
+        return new Found(found, topics.stream().anyMatch(Found::isPartial));
+    }
+
+    /** 물어본 공지가 지워져 검색되지 않을 때 이유를 알려 줄 수 있도록 지워진 공지를 찾는다. */
+    List<Announcement> findDeleted(String keyword, Scope scope) {
+        return Arrays.stream(keyword == null ? new String[0] : keyword.split(","))
+                .map(topic -> toWords(topic, scope.since() != null))
+                .filter(words -> !words.isEmpty())
+                .distinct()
+                .flatMap(words -> findLatest(words.stream()
+                        .map(AnnouncementFinder::titleContains)
+                        .reduce(inScope(scope).and(isDeleted()), Specification::and), MAX_DELETED_RESULTS).stream())
+                .distinct()
+                .toList();
+    }
+
+    private Found findTopic(List<List<String>> words, Scope scope) {
+        Specification<Announcement> scoped = inScope(scope).and(Specification.not(isDeleted()));
         Specification<Announcement> allWords = words.stream()
                 .map(AnnouncementFinder::titleContains)
                 .reduce(scoped, Specification::and);
@@ -110,12 +159,13 @@ class AnnouncementFinder {
         return announcementRepository.findBy(condition, query -> query.sortBy(LATEST).limit(limit).all());
     }
 
-    private List<List<String>> toWords(String keyword) {
+    private List<List<String>> toWords(String keyword, boolean isOngoing) {
         if (!StringUtils.hasText(keyword)) {
             return List.of();
         }
-        return Arrays.stream(keyword.strip().toLowerCase(Locale.ROOT).split("[\\s,]+"))
+        return Arrays.stream(keyword.strip().toLowerCase(Locale.ROOT).split("\\s+"))
                 .filter(word -> !IGNORED_WORDS.contains(word))
+                .filter(word -> !isOngoing || !IGNORED_ONGOING_WORDS.contains(word))
                 .distinct()
                 .map(word -> SYNONYMS.getOrDefault(word, List.of(word)))
                 .toList();
@@ -126,7 +176,12 @@ class AnnouncementFinder {
             Expression<String> title = builder.lower(
                     builder.replace(announcement.get("announcementTitle"), " ", ""));
             return builder.or(synonyms.stream()
-                    .map(word -> builder.greaterThan(builder.locate(title, word), 0))
+                    .map(word -> {
+                        Predicate contains = builder.greaterThan(builder.locate(title, word), 0);
+                        // 수가 많은 "근로 장학생 모집"이 다른 장학금을 밀어내지 않게 한다. 근로는 따로 찾는다.
+                        return synonyms.equals(SCHOLARSHIP) && word.equals(SCHOLARSHIP_STUDENT)
+                                ? builder.and(contains, builder.equal(builder.locate(title, "근로"), 0)) : contains;
+                    })
                     .toList());
         };
     }
@@ -153,6 +208,17 @@ class AnnouncementFinder {
                 conditions.add(builder.equal(announcement.get("category"), scope.category()));
             }
             return builder.and(conditions);
+        };
+    }
+
+    private static Specification<Announcement> isDeleted() {
+        return (announcement, query, builder) -> {
+            Subquery<String> deleted = query.subquery(String.class);
+            Root<AnnouncementContent> content = deleted.from(AnnouncementContent.class);
+            deleted.select(content.get("announcementId"))
+                    .where(builder.equal(content.get("announcementId"), announcement.get("id")),
+                            builder.isTrue(content.get("deleted")));
+            return builder.exists(deleted);
         };
     }
 

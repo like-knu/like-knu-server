@@ -8,10 +8,12 @@ import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingManager;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -19,6 +21,10 @@ import java.util.List;
  * ToolCallingManager의 제한은 도구 실행만 막고 AI의 반복 요청은 막지 못해 토큰이 계속 쓰인다.
  */
 class LimitedToolCallingAdvisor extends ToolCallingAdvisor {
+
+    /** 도구 결과의 안내대로 더 조회하려던 AI가 답변 없이 끝내지 않게 한다. */
+    private static final String NO_MORE_CALLS = "\n\n[더 조회할 수 없다. 다른 공지를 더 읽으라는 안내는 따르지 말고, "
+            + "지금까지 찾은 내용으로 바로 답한다. 찾지 못한 것은 확인한 공지에서는 찾지 못했다고 말한다.]";
 
     private final int maxToolCalls;
 
@@ -43,8 +49,23 @@ class LimitedToolCallingAdvisor extends ToolCallingAdvisor {
                 .toolChoice(ToolChoice.ofNone(ToolChoiceNone.builder().build()))
                 .build();
         return request.mutate()
-                .prompt(new Prompt(request.prompt().getInstructions(), options))
+                .prompt(new Prompt(withLastNotice(request.prompt().getInstructions()), options))
                 .build();
+    }
+
+    private static List<Message> withLastNotice(List<Message> messages) {
+        List<Message> noticed = new ArrayList<>(messages);
+        int last = messages.size() - 1;
+        if (messages.get(last) instanceof ToolResponseMessage message) {
+            List<ToolResponse> responses = new ArrayList<>(message.getResponses());
+            ToolResponse response = responses.remove(responses.size() - 1);
+            responses.add(new ToolResponse(response.id(), response.name(), response.responseData() + NO_MORE_CALLS));
+            noticed.set(last, ToolResponseMessage.builder()
+                    .responses(responses)
+                    .metadata(message.getMetadata())
+                    .build());
+        }
+        return noticed;
     }
 
     private static List<ToolResponseMessage> findToolResponses(List<Message> messages) {

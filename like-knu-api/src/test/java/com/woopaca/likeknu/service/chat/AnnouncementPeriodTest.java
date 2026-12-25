@@ -34,6 +34,18 @@ class AnnouncementPeriodTest {
         assertThat(AnnouncementPeriod.findLines("")).containsExactly(AnnouncementPeriod.UNKNOWN);
     }
 
+    @DisplayName("월 없이 날만 적은 마감도 찾고, 날의 수를 센 말은 날짜로 보지 않는다")
+    @Test
+    void should_findDayOnlyDeadline() {
+        assertThat(AnnouncementPeriod.findLines("""
+                신청기간: ~ 29일 16시30분까지
+                신청기간: 28일까지
+                접수기간: 22일(화) 오후 6시까지
+                접수기간: * 오늘까지*""")).hasSize(4).doesNotContain(AnnouncementPeriod.UNKNOWN);
+        assertThat(AnnouncementPeriod.findLines("모집 후 30일간 근무\n1일 8시간까지 신청 가능\n접수 후 7일 이내 연락"))
+                .containsExactly(AnnouncementPeriod.UNKNOWN);
+    }
+
     @DisplayName("평점이나 배수 같은 소수는 날짜로 보지 않는다")
     @ParameterizedTest
     @ValueSource(strings = {"신청자격: 직전학기 평점 3.0 이상인 재학생", "신청자격: 평점 3.5 이상", "신청자격: 평점평균 3.5/4.5",

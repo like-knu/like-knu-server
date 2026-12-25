@@ -31,6 +31,7 @@ public class AnnouncementBodyClient {
 
     /**
      * @return 본문. 학교 홈페이지가 아니거나 본문을 찾지 못하면 비어 있다.
+     * @throws AnnouncementDeletedException 학교가 글이 없다고 답했을 때
      */
     public Optional<AnnouncementBody> fetch(String announcementUrl) {
         URI url = URI.create(announcementUrl);
@@ -58,7 +59,7 @@ public class AnnouncementBodyClient {
                 .uri(URI.create("https://" + LIBRARY_HOST + "/pyxis-api/1/bulletins/1/" + article.group(1)))
                 .retrieve()
                 .body(JsonNode.class);
-        return response == null ? Optional.empty() : parser.parseLibrary(response.path("data"));
+        return response == null ? Optional.empty() : parser.parseLibrary(response);
     }
 
     /**

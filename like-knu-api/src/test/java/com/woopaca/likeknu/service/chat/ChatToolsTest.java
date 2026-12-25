@@ -51,6 +51,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
@@ -119,7 +121,8 @@ class ChatToolsTest {
                     assertThat(found.upcoming()).extracting(ScheduleItem::name).containsExactly("1학기 수강신청기간");
                     assertThat(found.past()).extracting(ScheduleItem::name).containsExactly("2학기 수강신청기간");
                 });
-        assertThat(chatTools.searchSchedules("축제", null, context)).isInstanceOf(Notice.class);
+        assertThat(chatTools.searchSchedules("축제", null, context)).isInstanceOfSatisfying(Notice.class,
+                notice -> assertThat(notice.notice()).contains("search_announcements"));
         assertThat(chatTools.searchSchedules(null, today.plusDays(1).toString().substring(0, 7), context))
                 .asInstanceOf(InstanceOfAssertFactories.list(ScheduleItem.class))
                 .extracting(ScheduleItem::name).contains("1학기 수강신청기간");
@@ -216,6 +219,7 @@ class ChatToolsTest {
         assertThat(chatTools.readAnnouncement(2, context)).isInstanceOfSatisfying(AnnouncementDetail.class, detail -> {
             assertThat(detail.content()).isEqualTo("신청기간: 12. 28.까지");
             assertThat(detail.notice()).contains("첨부파일");
+            assertThat(detail.ifNotFound()).contains("다른 공지");
         });
         assertThat(sources()).containsExactly(ChatSource.announcement(read));
     }
@@ -274,6 +278,54 @@ class ChatToolsTest {
 
         assertThat(titles(chatTools.searchAnnouncements("생활관", null, null, null, true, context)))
                 .containsExactly("생활관 신입생(수시합격자) 입실신청 안내문");
+    }
+
+    @DisplayName("장학금과 근로를 함께 물으면 따로 찾고, 공지가 많은 쪽이 다른 쪽을 밀어내지 않는다")
+    @Test
+    void should_searchTopicsSeparately() {
+        for (int i = 0; i < 20; i++) {
+            saveAnnouncement("국가근로 장학생 모집 " + i, Category.STUDENT_NEWS, Campus.ALL, null, 0);
+        }
+        saveAnnouncement("재단 장학생 선발", Category.STUDENT_NEWS, Campus.ALL, null, 5);
+        saveAnnouncement("기부장학금 2차 안내", Category.STUDENT_NEWS, Campus.ALL, null, 6);
+
+        assertThat(titles(chatTools.searchAnnouncements("장학금 신청, 근로 모집", null, null, null, true, context)))
+                .hasSize(15).contains("재단 장학생 선발", "기부장학금 2차 안내", "국가근로 장학생 모집 19");
+        assertThat(titles(chatTools.searchAnnouncements("장학금 신청", null, null, null, true, context)))
+                .containsExactly("재단 장학생 선발", "기부장학금 2차 안내");
+    }
+
+    @DisplayName("학교가 지운 공지는 검색 결과와 출처에서 빼고 다음 공지로 채우며, 그 공지를 물으면 지워졌다고 알린다")
+    @Test
+    void should_excludeDeletedAnnouncements() {
+        for (int i = 0; i < 15; i++) {
+            saveAnnouncement("근로 모집 " + i, Category.STUDENT_NEWS, Campus.ALL, null, 2);
+        }
+        Announcement deleted = saveAnnouncement("근로 모집 우체국", Category.STUDENT_NEWS, Campus.ALL, null, 1);
+        when(contentReader.read(deleted)).thenAnswer(invocation -> Optional.of(entityManager.persistAndFlush(
+                AnnouncementContent.builder().announcementId(deleted.getId()).title(deleted.getAnnouncementTitle())
+                        .content("").attachments(List.of()).deleted(true).fetchedAt(LocalDateTime.now()).build())));
+
+        assertThat(titles(chatTools.searchAnnouncements("근로", null, null, null, true, context)))
+                .hasSize(15).doesNotContain("근로 모집 우체국");
+        assertThat(titles(chatTools.searchAnnouncements("근로", null, null, null, null, context)))
+                .isNotEmpty().doesNotContain("근로 모집 우체국");
+        verify(contentReader, times(1)).read(deleted);
+
+        assertThat(chatTools.searchAnnouncements("우체국 근로", null, null, null, null, context))
+                .extracting("deleted").asString().contains("삭제됐다", "근로 모집 우체국");
+        assertThat(chatTools.searchAnnouncements("우체국", null, null, null, true, context))
+                .isInstanceOfSatisfying(Notice.class, notice -> assertThat(notice.notice()).contains("삭제됐다"));
+        assertThat(sources()).isEmpty();
+
+        saveAnnouncement("작년 우체국 모집", Category.STUDENT_NEWS, Campus.ALL, null, 365);
+        assertThat(chatTools.searchAnnouncements("우체국", null, null, null, null, context))
+                .isInstanceOfSatisfying(AnnouncementSearch.class, found -> {
+                    assertThat(found.announcements()).hasSize(1);
+                    assertThat(found.deleted()).contains("삭제됐다", "근로 모집 우체국");
+                });
+        assertThat(chatTools.searchAnnouncements("근로", null, null, null, null, context))
+                .isInstanceOfSatisfying(AnnouncementSearch.class, found -> assertThat(found.deleted()).contains("삭제됐다"));
     }
 
     @DisplayName("전에 저장한 본문으로 답할 때는 읽은 날짜와 바뀌었을 수 있다는 것을 알린다")

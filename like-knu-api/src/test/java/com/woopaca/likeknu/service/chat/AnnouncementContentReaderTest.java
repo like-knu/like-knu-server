@@ -5,6 +5,7 @@ import com.woopaca.likeknu.Category;
 import com.woopaca.likeknu.Tag;
 import com.woopaca.likeknu.collector.announcement.content.AnnouncementBody;
 import com.woopaca.likeknu.collector.announcement.content.AnnouncementBodyClient;
+import com.woopaca.likeknu.collector.announcement.content.AnnouncementDeletedException;
 import com.woopaca.likeknu.entity.Announcement;
 import com.woopaca.likeknu.entity.AnnouncementContent;
 import com.woopaca.likeknu.repository.AnnouncementContentRepository;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -103,6 +105,21 @@ class AnnouncementContentReaderTest {
         saveContent("공지", LocalDateTime.now().minusDays(2));
         doReturn(Optional.empty()).when(bodyClient).fetch(any());
         assertThat(reader.read(announcement)).isEmpty();
+    }
+
+    @DisplayName("학교가 지운 공지는 지워졌다고 저장하고, 연결 오류로는 지워졌다고 보지 않는다")
+    @Test
+    void should_markDeleted() {
+        saveContent("공지", LocalDateTime.now().minusDays(2));
+        when(bodyClient.fetch(any())).thenThrow(new ResourceAccessException("시간 초과"));
+        assertThat(reader.read(announcement)).get().extracting(AnnouncementContent::isDeleted).isEqualTo(false);
+
+        doThrow(new AnnouncementDeletedException()).when(bodyClient).fetch(any());
+        assertThat(reader.read(announcement)).get().extracting(AnnouncementContent::isDeleted).isEqualTo(true);
+        assertThat(contentRepository.findAll()).singleElement().satisfies(content -> {
+            assertThat(content.isDeleted()).isTrue();
+            assertThat(content.getContent()).isEmpty();
+        });
     }
 
     private void saveContent(String title, LocalDateTime fetchedAt) {

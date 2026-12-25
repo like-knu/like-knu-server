@@ -2,6 +2,7 @@ package com.woopaca.likeknu.service.chat;
 
 import com.woopaca.likeknu.collector.announcement.content.AnnouncementBody;
 import com.woopaca.likeknu.collector.announcement.content.AnnouncementBodyClient;
+import com.woopaca.likeknu.collector.announcement.content.AnnouncementDeletedException;
 import com.woopaca.likeknu.entity.Announcement;
 import com.woopaca.likeknu.entity.AnnouncementContent;
 import com.woopaca.likeknu.repository.AnnouncementContentRepository;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -35,7 +37,7 @@ class AnnouncementContentReader {
 
     /**
      * @return 본문. 원문에 연결하지 못하면 전에 저장한 본문을 돌려주므로 {@link #isOutdated}로 확인한다.
-     * 너무 오래됐거나 저장한 본문이 없거나 원문에서 글이 사라졌으면 비어 있다.
+     * 너무 오래됐거나 저장한 본문이 없으면 비어 있다. 학교가 지운 공지는 {@link AnnouncementContent#isDeleted}가 true다.
      */
     Optional<AnnouncementContent> read(Announcement announcement) {
         Optional<AnnouncementContent> saved = contentRepository.findById(announcement.getId());
@@ -49,6 +51,17 @@ class AnnouncementContentReader {
             fetched.ifPresentOrElse(this::save, () -> log.warn(
                     "[AnnouncementContentReader] 본문을 찾지 못함. announcementId: {}", announcement.getId()));
             return fetched;
+        } catch (AnnouncementDeletedException exception) {
+            AnnouncementContent deleted = AnnouncementContent.builder()
+                    .announcementId(announcement.getId())
+                    .title(announcement.getAnnouncementTitle())
+                    .content("")
+                    .attachments(List.of())
+                    .deleted(true)
+                    .fetchedAt(now)
+                    .build();
+            save(deleted);
+            return Optional.of(deleted);
         } catch (RuntimeException exception) {
             log.warn("[AnnouncementContentReader] 원문 읽기 실패. announcementId: {}, error: {}",
                     announcement.getId(), exception.getMessage());

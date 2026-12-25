@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -86,6 +87,24 @@ class AnnouncementBodyTest {
     void should_beEmpty_when_bodyIsMissing() {
         assertThat(parser.parsePage("<html><body>삭제된 글입니다.</body></html>")).isEmpty();
         assertThat(parser.parsePage(null)).isEmpty();
+    }
+
+    @DisplayName("학교가 글이 없다고 답하면 삭제된 공지로 알린다")
+    @Test
+    void should_detectDeletedArticle() {
+        assertThatThrownBy(() -> parser.parsePage("<p>알립니다.</p><p>게시물이(가) 없습니다.</p>"))
+                .isInstanceOf(AnnouncementDeletedException.class);
+        assertThatThrownBy(() -> parser.parsePage("""
+                <script src="/a.js" data-response="{&quot;action&quot;:&quot;redirect&quot;,\
+                &quot;message&quot;:&quot;이미 삭제되었거나 존재하지 않는 게시글입니다.&quot;}"></script>"""))
+                .isInstanceOf(AnnouncementDeletedException.class);
+        assertThat(parser.parsePage("<div class='view-con'>게시물이(가) 없습니다</div>")).isPresent();
+
+        server.expect(requestTo("https://library.kongju.ac.kr/pyxis-api/1/bulletins/1/10503"))
+                .andRespond(withSuccess("{\"success\": false, \"code\": \"error.idNotFound\"}",
+                        MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> client.fetch("https://library.kongju.ac.kr/#/bbs/notice/10503"))
+                .isInstanceOf(AnnouncementDeletedException.class);
     }
 
     @DisplayName("표는 칸을 나눠 적고, 여러 줄에 걸친 칸은 줄마다 다시 적는다")

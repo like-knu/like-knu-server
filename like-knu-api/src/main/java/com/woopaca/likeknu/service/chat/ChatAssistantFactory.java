@@ -20,7 +20,8 @@ public final class ChatAssistantFactory {
                 .defaultSystem(systemPrompt, StandardCharsets.UTF_8)
                 .defaultOptions(options)
                 .defaultTools(chatTools)
-                .defaultAdvisors(new LimitedToolCallingAdvisor(toolCallingManager, maxToolCalls))
+                .defaultAdvisors(new LimitedToolCallingAdvisor(toolCallingManager, maxToolCalls),
+                        new EmptyAnswerRetryAdvisor())
                 .build());
     }
 }

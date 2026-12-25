@@ -210,10 +210,33 @@ class ChatApiTest {
                 : Flux.just(text("답변"), end("end_turn")));
         assertThat(ask(null, "질문")).extracting(Event::name).endsWith("done");
         assertThat(model.prompts).extracting(this::isToolBlocked).containsExactly(false, false, true);
+        assertThat(toolResults(model.prompts.get(1))).noneMatch(result -> result.contains("더 조회할 수 없다"));
+        assertThat(toolResults(model.prompts.get(2))).filteredOn(result -> result.contains("더 조회할 수 없다"))
+                .hasSize(1);
 
         model.answerWith(call -> toolCalls(call, 3, "search_schedules", "{\"keyword\": \"개강\"}"));
         assertThat(ask(null, "질문")).extracting(Event::name).endsWith("error");
         assertThat(model.prompts).hasSize(3);
+    }
+
+    @DisplayName("AI가 빈 답변을 내면 한 번만 다시 요청하고, 거절이면 다시 요청하지 않는다")
+    @Test
+    void should_retryEmptyAnswer() throws Exception {
+        model.answerWith(call -> switch (call) {
+            case 0 -> toolCalls(call, 5, "search_schedules", "{\"keyword\": \"개강\"}");
+            case 1 -> Flux.just(end("end_turn"));
+            default -> Flux.just(text("답변"), end("end_turn"));
+        });
+        assertThat(ask(null, "질문")).extracting(Event::name).endsWith("done");
+        assertThat(model.prompts).extracting(this::isToolBlocked).containsExactly(false, true, true);
+
+        model.answerWith(call -> Flux.just(end("end_turn")));
+        assertThat(ask(null, "질문")).extracting(Event::name).endsWith("error");
+        assertThat(model.prompts).hasSize(2);
+
+        model.answerWith(call -> Flux.just(end("refusal")));
+        ask(null, "질문");
+        assertThat(model.prompts).hasSize(1);
     }
 
     @DisplayName("앱의 연결이 끊겨도 답변을 끝까지 만들어 저장한다")

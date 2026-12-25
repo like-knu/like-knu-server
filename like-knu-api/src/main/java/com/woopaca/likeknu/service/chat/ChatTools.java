@@ -42,11 +42,14 @@ import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -61,10 +64,13 @@ public class ChatTools {
     private static final int MEAL_DAYS = 7;
     private static final int MAX_UPCOMING_SCHEDULES = 10;
     private static final int MAX_PAST_SCHEDULES = 5;
+    private static final String IF_NOT_FOUND = "물어본 내용이 이 본문에 없으면 아직 답하지 않는다. 검색 결과에서 같은 주제의 "
+            + "다른 공지를 골라 read_announcement로 읽는다. 신청, 변경, 환불 안내에도 전체 일정이 적혀 있다.";
     /** 접수 기간이 긴 공모전도 대부분 들어오는 기간 */
     private static final int ONGOING_DAYS = 90;
     private static final int OLD_DAYS = 180;
     private static final Duration PERIOD_TIME_LIMIT = Duration.ofSeconds(10);
+    private static final Duration DELETED_TIME_LIMIT = Duration.ofSeconds(3);
     private static final List<String> PERIOD_UNKNOWN = List.of(AnnouncementPeriod.UNKNOWN);
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -166,6 +172,7 @@ public class ChatTools {
     @Tool(name = "search_announcements", description = """
             학교 공지의 제목을 검색해 최신순으로 돌려준다. 장학금, 근로, 모집, 생활관 입실, 도서관, 채용, 학과 소식을 \
             물으면 쓴다. keyword는 '국가장학금 신청'처럼 핵심 단어 1~3개를 띄어 넣는다. \
+            서로 다른 주제를 함께 물으면 '장학금, 근로'처럼 쉼표로 나눈다. \
             내용을 물으면 결과의 number로 read_announcement를 부른다. '지금 진행 중인', '신청할 수 있는', '마감 안 된'처럼 \
             현재 가능한 것을 물으면 ongoing을 true로 한다.""")
     public Object searchAnnouncements(
@@ -181,7 +188,7 @@ public class ChatTools {
     ) {
         boolean isOngoing = Boolean.TRUE.equals(ongoing);
         LocalDate since = isOngoing ? LocalDate.now().minusDays(ONGOING_DAYS) : null;
-        Object result = query(context, "공지를 찾고 있어요", session -> {
+        Query search = session -> {
             Campus target = campus == null ? session.campus() : campus;
             if (StringUtils.hasText(departmentName)) {
                 List<Department> departments = announcementFinder.findDepartments(departmentName);
@@ -202,8 +209,8 @@ public class ChatTools {
             }
             return searchDepartment(keyword, departmentRepository.findById(session.departmentId()).orElseThrow(),
                     since, session);
-        });
-        return isOngoing && result instanceof AnnouncementSearch search ? withPeriods(search, context) : result;
+        };
+        return run(context, "공지를 찾고 있어요", session -> searchExisting(search, isOngoing, session));
     }
 
     @Tool(name = "read_announcement", description = """
@@ -221,8 +228,12 @@ public class ChatTools {
             if (announcement == null) {
                 return new Notice("이 번호의 공지가 없다. 먼저 search_announcements로 찾는다.");
             }
+            Optional<AnnouncementContent> read = contentReader.read(announcement);
+            if (read.filter(AnnouncementContent::isDeleted).isPresent()) {
+                return new Notice(describeDeleted(List.of(announcement)));
+            }
             session.addSource(ChatSource.announcement(announcement));
-            return contentReader.read(announcement)
+            return read
                     .<Object>map(content -> toAnnouncementDetail(announcement, content))
                     .orElseGet(() -> new Notice("지금은 이 공지의 본문을 읽을 수 없다. 제목과 날짜만 알려 주고, "
                             + "내용은 답변 아래의 원문에서 확인하라고 안내한다."));
@@ -245,6 +256,15 @@ public class ChatTools {
                 .stream()
                 .map(ChatSource::announcement)
                 .toList(), scope.since() != null);
+        // 물어본 공지가 지워졌는데 작년 공지만 나오면 올해는 없었던 것처럼 답하므로, 찾은 것보다 최신인 것도 알린다.
+        List<Announcement> deleted = announcementFinder.findDeleted(keyword, scope)
+                .stream()
+                .filter(item -> found.isPartial() || found.announcements().stream().noneMatch(existing ->
+                        !existing.getAnnouncementDate().isBefore(item.getAnnouncementDate())))
+                .toList();
+        if (found.announcements().isEmpty() && !deleted.isEmpty()) {
+            return new Notice(describeDeleted(deleted));
+        }
         if (found.announcements().isEmpty()) {
             return new Notice((scope.since() == null ? "" : "최근 " + ONGOING_DAYS + "일 안에 올라온 공지 중 ")
                     + "제목에 이 단어가 들어간 공지가 없다. 더 짧거나 비슷한 단어로 한 번 더 찾아볼 수 있다.");
@@ -253,7 +273,15 @@ public class ChatTools {
                 found.announcements()
                         .stream()
                         .map(announcement -> toAnnouncementItem(announcement, session))
-                        .toList());
+                        .toList(),
+                deleted.isEmpty() ? null : describeDeleted(deleted));
+    }
+
+    private String describeDeleted(List<Announcement> deleted) {
+        return "물어본 말과 맞는 이 공지는 학교 홈페이지에서 삭제됐다: "
+                + String.join(", ", deleted.stream().map(Announcement::getAnnouncementTitle).distinct().toList())
+                + ". 이 공지를 물었다면 다시 찾지 말고, 삭제되어 내용을 확인할 수 없다고 먼저 답한다. "
+                + "작년 공지나 이름이 다른 기관의 공지를 물어본 공지처럼 답하지 않고, 원문을 확인하라고도 하지 않는다.";
     }
 
     private String describe(Found found) {
@@ -269,33 +297,65 @@ public class ChatTools {
     }
 
     /**
-     * 게시일만으로는 AI가 진행 중인지 알 수 없어 본문의 기간을 붙인다. 원문이 느려도 답변 시간을 다 쓰지 않게 멈춘다.
+     * 원문을 열어 학교가 지운 공지를 빼고, 빈자리는 다시 찾아 채운다. 지운 공지는 저장되어 다음 검색부터 나오지 않는다.
+     * 원문을 기다리는 동안 DB 연결을 잡지 않도록 찾을 때만 트랜잭션을 연다.
      */
-    private AnnouncementSearch withPeriods(AnnouncementSearch search, ToolContext context) {
-        ChatToolSession session = ChatToolSession.from(context);
-        session.showStatus("신청 기간을 확인하고 있어요");
-        long deadline = System.nanoTime() + PERIOD_TIME_LIMIT.toNanos();
+    private Object searchExisting(Query search, boolean isOngoing, ChatToolSession session) {
+        long deadline = System.nanoTime() + (isOngoing ? PERIOD_TIME_LIMIT : DELETED_TIME_LIMIT).toNanos();
+        Map<Integer, List<String>> periods = new HashMap<>();
+        Set<Integer> deleted = new HashSet<>();
+        while (true) {
+            Object result = transaction.execute(ignored -> search.run(session));
+            if (!(result instanceof AnnouncementSearch found)) {
+                return result;
+            }
+            if (isOngoing && periods.isEmpty()) {
+                session.showStatus("신청 기간을 확인하고 있어요");
+            }
+            int deletedBefore = deleted.size();
+            for (AnnouncementItem item : found.announcements()) {
+                if (!periods.containsKey(item.number()) && System.nanoTime() < deadline) {
+                    periods.put(item.number(), findPeriods(item, deleted, session));
+                }
+            }
+            if (deleted.size() == deletedBefore) {
+                // 지웠다는 표시를 저장하지 못했으면 다시 찾아도 나온다.
+                AnnouncementSearch existing = found.without(deleted);
+                return isOngoing ? withPeriods(existing, periods) : existing;
+            }
+        }
+    }
+
+    /** 게시일만으로는 AI가 진행 중인지 알 수 없어 본문의 기간을 붙인다. */
+    private AnnouncementSearch withPeriods(AnnouncementSearch search, Map<Integer, List<String>> periods) {
         List<AnnouncementItem> items = search.announcements()
                 .stream()
-                .map(item -> item.withPeriods(System.nanoTime() < deadline
-                        ? findPeriods(item, session) : PERIOD_UNKNOWN))
+                .map(item -> item.withPeriods(periods.getOrDefault(item.number(), PERIOD_UNKNOWN)))
                 .toList();
         String notice = "periods와 현재 시각을 비교해 끝나지 않은 것만 진행 중이라고 답한다. 끝난 것은 빼고, "
                 + "기간을 확인하지 못한 것은 확인이 필요하다고 따로 말한다. "
-                + "'" + AnnouncementPeriod.OTHER_DATE.strip() + "'로 시작하는 날짜만 보고 진행 중이라고 하지 않는다."
+                + "'" + AnnouncementPeriod.OTHER_DATE.strip() + "'로 시작하는 날짜만 보고 진행 중이라고 하지 않는다. "
+                + "'28일까지'처럼 월이 없으면 postedDate 뒤에 처음 오는 그 날짜로 보고, '오늘까지'는 postedDate로 본다."
                 + (items.size() < AnnouncementFinder.MAX_ONGOING_RESULTS ? ""
                 : " 최신 " + items.size() + "건만 확인했으므로 더 있을 수 있다고 덧붙인다.");
         return new AnnouncementSearch(
-                search.notice() == null ? notice : search.notice() + " " + notice, items);
+                search.notice() == null ? notice : search.notice() + " " + notice, items, search.deleted());
     }
 
-    private List<String> findPeriods(AnnouncementItem item, ChatToolSession session) {
+    /** @param deleted 학교가 지운 공지면 번호를 넣는다 */
+    private List<String> findPeriods(AnnouncementItem item, Set<Integer> deleted, ChatToolSession session) {
         try {
-            return session.findAnnouncementId(item.number())
+            Announcement announcement = session.findAnnouncementId(item.number())
                     .flatMap(announcementRepository::findById)
-                    .flatMap(announcement -> contentReader.read(announcement)
-                            .map(content -> toPeriods(announcement, content)))
-                    .orElse(PERIOD_UNKNOWN);
+                    .orElseThrow();
+            AnnouncementContent content = contentReader.read(announcement).orElse(null);
+            if (content == null) {
+                return PERIOD_UNKNOWN;
+            }
+            if (content.isDeleted()) {
+                deleted.add(item.number());
+            }
+            return toPeriods(announcement, content);
         } catch (RuntimeException exception) {
             log.warn("[ChatTools] 공지 기간 확인 실패.", exception);
             return PERIOD_UNKNOWN;
@@ -336,7 +396,7 @@ public class ChatTools {
         }
         return new AnnouncementDetail(announcement.getAnnouncementTitle(),
                 formatDate(announcement.getAnnouncementDate()),
-                notices.isEmpty() ? null : String.join(" ", notices), content.getContent(), attachments);
+                notices.isEmpty() ? null : String.join(" ", notices), content.getContent(), attachments, IF_NOT_FOUND);
     }
 
     private Object query(ToolContext context, String status, Query query) {
@@ -432,7 +492,9 @@ public class ChatTools {
                 .filter(result -> !isEmpty(result))
                 .toList();
         if (partial.isEmpty()) {
-            return new Notice("앱의 학사일정에 이 단어가 들어간 일정이 없다. 다른 단어나 달로 찾아볼 수 있다.");
+            return new Notice("앱의 학사일정에 이 단어가 들어간 일정이 없다. "
+                    + "일정이 공지로만 올라오기도 하므로 같은 단어로 search_announcements를 부른다. "
+                    + "다른 달의 학사일정을 하나씩 찾아보지 않는다.");
         }
         return toScheduleSearch("검색어 전체와 맞는 일정은 없어 일부 단어만 맞는 일정을 찾았다. 물어본 일정이 맞는지 이름을 확인한다.",
                 rankByMatch(partial, ScheduleSearchResponse::upcoming),
@@ -488,7 +550,16 @@ public class ChatTools {
         Object run(ChatToolSession session);
     }
 
-    record AnnouncementSearch(String notice, List<AnnouncementItem> announcements) {
+    /**
+     * @param deleted 물어본 공지가 지워졌다는 안내. 다른 안내에 묻혀 비슷한 공지로 답하지 않도록 맨 뒤에 둔다.
+     */
+    record AnnouncementSearch(String notice, List<AnnouncementItem> announcements, String deleted) {
+
+        AnnouncementSearch without(Set<Integer> numbers) {
+            return new AnnouncementSearch(notice, announcements.stream()
+                    .filter(item -> !numbers.contains(item.number()))
+                    .toList(), deleted);
+        }
     }
 
     /**
@@ -502,7 +573,11 @@ public class ChatTools {
         }
     }
 
-    record AnnouncementDetail(String title, String postedDate, String notice, String content, List<String> attachments) {
+    /**
+     * @param ifNotFound 본문 하나만 읽고 없다고 답하지 않도록 본문 바로 뒤에 두는 안내
+     */
+    record AnnouncementDetail(String title, String postedDate, String notice, String content, List<String> attachments,
+                              String ifNotFound) {
     }
 
     record Notice(String notice) {

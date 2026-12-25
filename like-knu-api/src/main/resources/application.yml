@@ -14,7 +14,7 @@ spring:
           strategy: SYSTEM_AND_TOOLS
     tools:
       limits:
-        max-total-tool-calls: 5
+        max-total-tool-calls: 7
         on-limit-exceeded: RETURN_ERROR_RESPONSE
 
 ---
