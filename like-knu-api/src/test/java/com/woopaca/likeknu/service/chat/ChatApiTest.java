@@ -1,10 +1,17 @@
 package com.woopaca.likeknu.service.chat;
 
 import com.woopaca.likeknu.Campus;
+import com.woopaca.likeknu.Category;
 import com.woopaca.likeknu.ChatMessageStatus;
+import com.woopaca.likeknu.Tag;
+import com.woopaca.likeknu.collector.announcement.content.AnnouncementBody;
+import com.woopaca.likeknu.collector.announcement.content.AnnouncementBodyClient;
 import com.woopaca.likeknu.entity.AcademicCalendar;
+import com.woopaca.likeknu.entity.Announcement;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.repository.AcademicCalendarRepository;
+import com.woopaca.likeknu.repository.AnnouncementContentRepository;
+import com.woopaca.likeknu.repository.AnnouncementRepository;
 import com.woopaca.likeknu.repository.ChatMessageRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.zaxxer.hikari.HikariDataSource;
@@ -25,6 +32,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.Resource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -47,6 +55,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -59,6 +68,9 @@ import static com.woopaca.likeknu.service.chat.FakeChatModel.toolCalls;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** 실제 HTTP 연결로 답변 스트리밍을 확인한다. AI만 가짜다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "chat.answer-timeout=3s")
@@ -85,6 +97,12 @@ class ChatApiTest {
 
     @LocalServerPort
     private int port;
+    @MockitoBean
+    private AnnouncementBodyClient bodyClient;
+    @Autowired
+    private AnnouncementRepository announcementRepository;
+    @Autowired
+    private AnnouncementContentRepository contentRepository;
     @MockitoSpyBean
     private ChatConversationService conversationService;
     @Autowired
@@ -136,6 +154,35 @@ class ChatApiTest {
         assertThat(answer.path("status").asString()).isEqualTo("COMPLETED");
         assertThat(answer.path("content").asString()).isEqualTo("확인할게요.\n\n수강신청은 3일 뒤예요.");
         assertThat(answer.at("/sources/0/title").asString()).isEqualTo("학사일정");
+    }
+
+    @DisplayName("공지를 검색해 본문을 읽고, 읽은 공지를 출처로 보낸다")
+    @Test
+    void should_answerFromAnnouncement() throws Exception {
+        Announcement announcement = announcementRepository.save(Announcement.builder()
+                .announcementTitle("국가근로 모집").announcementUrl("https://www.kongju.ac.kr/1")
+                .announcementDate(LocalDate.now()).campus(Campus.ALL).category(Category.STUDENT_NEWS)
+                .tag(Tag.ETC).build());
+        when(bodyClient.fetch(announcement.getAnnouncementUrl())).thenReturn(Optional.of(
+                new AnnouncementBody("신청기간: 12. 28.까지", false, List.of())));
+        model.answerWith(call -> switch (call) {
+            case 0 -> toolCalls(call, 1, "search_announcements", "{\"keyword\": \"근로 모집\", \"ongoing\": true}");
+            case 1 -> toolCalls(call, 1, "read_announcement", "{\"number\": 1}");
+            default -> Flux.just(text("12월 28일까지예요."), end("end_turn"));
+        });
+
+        List<Event> events = ask(null, "지금 신청할 수 있는 근로 있어?");
+
+        assertThat(toolResults(model.prompts.get(1))).singleElement().asString()
+                .contains("국가근로 모집", "신청기간: 12. 28.까지").doesNotContain(announcement.getId());
+        assertThat(toolResults(model.prompts.get(2))).last().asString().contains("신청기간: 12. 28.까지");
+        verify(bodyClient, times(1)).fetch(any());
+        JsonNode sources = getConversation(events.get(0)).at("/messages/1/sources");
+        assertThat(sources).hasSize(1);
+        assertThat(sources.at("/0/id").asString()).isEqualTo(announcement.getId());
+        assertThat(sources.at("/0/date").asString()).isEqualTo(LocalDate.now().toString());
+        contentRepository.deleteAll();
+        announcementRepository.delete(announcement);
     }
 
     @DisplayName("이어서 질문하면 이전 대화를 함께 보내고, 답하지 못한 질문은 뺀다")

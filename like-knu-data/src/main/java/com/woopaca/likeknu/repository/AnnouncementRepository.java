@@ -10,6 +10,7 @@ import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -20,7 +21,8 @@ import java.util.Optional;
 import java.util.Set;
 
 @Repository
-public interface AnnouncementRepository extends JpaRepository<Announcement, String> {
+public interface AnnouncementRepository extends JpaRepository<Announcement, String>,
+        JpaSpecificationExecutor<Announcement> {
 
     /**
      * campus 리스트와 tag를 이용해 최상위 4개 공지 entity 가져오기

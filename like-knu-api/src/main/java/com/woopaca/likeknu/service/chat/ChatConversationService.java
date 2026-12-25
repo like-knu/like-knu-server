@@ -10,6 +10,7 @@ import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.repository.ChatConversationRepository;
 import com.woopaca.likeknu.repository.ChatMessageRepository;
+import com.woopaca.likeknu.repository.DeviceDepartmentRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.service.chat.ChatTurn.Exchange;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,7 @@ public class ChatConversationService {
     private final ChatConversationRepository conversationRepository;
     private final ChatMessageRepository messageRepository;
     private final DeviceRepository deviceRepository;
+    private final DeviceDepartmentRepository deviceDepartmentRepository;
     private final ObjectMapper objectMapper;
 
     /**
@@ -68,7 +70,11 @@ public class ChatConversationService {
 
         messageRepository.save(ChatMessage.question(conversation, question, now));
         ChatMessage answer = messageRepository.save(ChatMessage.pendingAnswer(conversation, now));
-        return new ChatTurn(conversation.getPublicId(), answer.getId(), device.getCampus(), question, history);
+        Long departmentId = deviceDepartmentRepository.findByDevice_Id(deviceId)
+                .map(selected -> selected.getDepartment().getId())
+                .orElse(null);
+        return new ChatTurn(conversation.getPublicId(), answer.getId(), device.getCampus(), departmentId,
+                question, history);
     }
 
     @Transactional

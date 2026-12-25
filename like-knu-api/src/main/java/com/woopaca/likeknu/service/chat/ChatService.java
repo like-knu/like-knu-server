@@ -53,7 +53,7 @@ public class ChatService {
         ChatAnswer answer = new ChatAnswer(turn);
         answers.put(turn.messageId(), answer);
 
-        ChatToolSession session = new ChatToolSession(turn.campus(), answer::showStatus, answer::addSource);
+        ChatToolSession session = new ChatToolSession(turn.campus(), turn.departmentId(), answer);
         Disposable subscription = Flux.defer(() -> assistant.answer(turn, session))
                 .takeUntilOther(Mono.delay(answerTimeout).then(Mono.error(new TimeoutException())))
                 .subscribeOn(Schedulers.boundedElastic())

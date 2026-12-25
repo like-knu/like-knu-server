@@ -9,6 +9,7 @@ import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -19,12 +20,15 @@ import java.util.Set;
  */
 class ChatAnswer {
 
+    private static final int MAX_SUGGESTED_SOURCES = 5;
     private static final String TRUNCATED_NOTICE = "\n\n(답변이 길어 여기까지만 보여드려요.)";
 
     private final Sinks.Many<ChatEvent> events = Sinks.many().unicast().onBackpressureBuffer();
     private final Disposable.Swap aiSubscription = Disposables.swap();
     private final StringBuilder content = new StringBuilder();
     private final Set<ChatSource> sources = new LinkedHashSet<>();
+    private List<ChatSource> suggestedSources = List.of();
+    private boolean onlyMentioned;
     private FinishReasonCategory finishReason = FinishReasonCategory.UNSPECIFIED;
     private boolean closed;
 
@@ -70,6 +74,11 @@ class ChatAnswer {
         sources.add(source);
     }
 
+    synchronized void suggestSources(List<ChatSource> suggested, boolean onlyMentioned) {
+        suggestedSources = List.copyOf(suggested);
+        this.onlyMentioned = onlyMentioned;
+    }
+
     /**
      * 더는 내용이 바뀌지 않게 닫는다. AI의 완료와 중지 요청이 겹치면 먼저 부른 쪽만 결과를 받는다.
      *
@@ -87,7 +96,7 @@ class ChatAnswer {
         }
         closed = true;
         return new Result(status, content.toString().strip(),
-                status == ChatMessageStatus.FAILED ? List.of() : List.copyOf(sources),
+                status == ChatMessageStatus.FAILED ? List.of() : usedSources(),
                 finishReason == FinishReasonCategory.FILTERED);
     }
 
@@ -102,6 +111,30 @@ class ChatAnswer {
             emit(new ChatEvent.Done(result.status()));
         }
         events.tryEmitComplete();
+    }
+
+    private List<ChatSource> usedSources() {
+        List<ChatSource> used = new ArrayList<>(sources);
+        if (used.stream().noneMatch(source -> source.type() == ChatSource.Type.ANNOUNCEMENT)) {
+            used.addAll(pickSuggested());
+        }
+        return List.copyOf(used);
+    }
+
+    /** 답변에서 말한 공지를 고른다. 하나도 없으면 가장 잘 맞는 공지로 대신한다. */
+    private List<ChatSource> pickSuggested() {
+        String answer = toComparable(content.toString());
+        List<ChatSource> mentioned = suggestedSources.stream()
+                .filter(source -> answer.contains(toComparable(source.title())))
+                .limit(MAX_SUGGESTED_SOURCES)
+                .toList();
+        return mentioned.isEmpty() && !onlyMentioned
+                ? suggestedSources.stream().limit(MAX_SUGGESTED_SOURCES).toList() : mentioned;
+    }
+
+    /** AI가 말머리를 빼거나 기호와 띄어쓰기를 바꿔 적어도 같은 제목으로 본다. */
+    private static String toComparable(String text) {
+        return text.replaceAll("\\[[^\\]]*]", "").replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
     private void appendText(String text) {
