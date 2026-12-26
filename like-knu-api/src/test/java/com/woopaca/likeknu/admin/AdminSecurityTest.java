@@ -197,7 +197,9 @@ class AdminSecurityTest {
         mockMvc.perform(post("/admin/chat/percent").with(csrf()).param("percent", "7"))
                 .andExpect(redirectedUrl("/admin/chat"));
         mockMvc.perform(get("/admin/chat")).andExpect(status().isOk())
-                .andExpect(content().string(containsString("<b>7%</b>")));
+                .andExpect(content().string(containsString("<b>7%</b>")))
+                .andExpect(content().string(containsString("지금 비율로 바꾼 뒤")))
+                .andExpect(content().string(containsString("날짜별 사용")));
         mockMvc.perform(post("/admin/chat/percent").with(csrf()).param("percent", "101"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/admin/banners/999999")).andExpect(status().isBadRequest())

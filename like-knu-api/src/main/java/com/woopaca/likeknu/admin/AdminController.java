@@ -5,6 +5,7 @@ import com.woopaca.likeknu.admin.AdminBannerService.BannerForm;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.service.chat.ChatRollout;
 import com.woopaca.likeknu.service.chat.ChatService;
+import com.woopaca.likeknu.service.chat.ChatUsageReport;
 import com.woopaca.likeknu.service.traystacking.TrayStackingNicknameService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,7 @@ public class AdminController {
     private final TrayStackingNicknameService nicknameService;
     private final ChatService chatService;
     private final ChatRollout chatRollout;
+    private final ChatUsageReport chatUsageReport;
 
     /** 메뉴와 홈에 보여줄, 처리하지 않은 개수 */
     @ModelAttribute
@@ -235,6 +237,7 @@ public class AdminController {
         model.addAttribute("percent", chatRollout.getPercent());
         model.addAttribute("openDevices", chatRollout.countOpenDevices());
         model.addAttribute("changes", chatRollout.findRecentChanges());
+        model.addAttribute("report", chatUsageReport.create());
         return "admin/chat";
     }
 
