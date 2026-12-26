@@ -57,7 +57,7 @@ public class DataReportService {
             throw new BusinessException(String.format("제보는 하루에 %d번까지 할 수 있어요.", DAILY_LIMIT));
         }
 
-        DataReportTarget target = findTarget(request);
+        DataReportTarget target = findTarget(deviceId, request);
         Campus campus = target == null ? request.campus() : target.campus();
         if (campus == null) {
             throw new BusinessException("캠퍼스를 선택해 주세요.");
@@ -115,14 +115,14 @@ public class DataReportService {
         return detail.strip();
     }
 
-    private DataReportTarget findTarget(DataReportRequest request) {
+    private DataReportTarget findTarget(String deviceId, DataReportRequest request) {
         if (request.targetId() == null) {
             return null;
         }
         return targetFinders.stream()
                 .filter(finder -> finder.targetType() == request.targetType())
                 .findAny()
-                .flatMap(finder -> finder.find(request.targetId()))
+                .flatMap(finder -> finder.find(deviceId, request.targetId()))
                 .orElseThrow(() -> new BusinessException("제보할 정보를 찾을 수 없어요."));
     }
 }

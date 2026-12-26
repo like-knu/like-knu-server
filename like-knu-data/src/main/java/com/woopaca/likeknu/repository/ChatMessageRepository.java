@@ -1,6 +1,7 @@
 package com.woopaca.likeknu.repository;
 
 import com.woopaca.likeknu.ChatMessageStatus;
+import com.woopaca.likeknu.ChatRole;
 import com.woopaca.likeknu.entity.ChatConversation;
 import com.woopaca.likeknu.entity.ChatMessage;
 import org.springframework.data.domain.Limit;
@@ -25,6 +26,9 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     @EntityGraph(attributePaths = "conversation")
     Optional<ChatMessage> findFirstByConversation_Device_IdAndStatusAndCreatedAtAfterOrderByIdDesc(
             String deviceId, ChatMessageStatus status, LocalDateTime createdAt);
+
+    @EntityGraph(attributePaths = "conversation")
+    Optional<ChatMessage> findFirstByConversation_Device_IdAndRoleOrderByIdDesc(String deviceId, ChatRole role);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM ChatMessage m WHERE m.conversation.id = :conversationId")

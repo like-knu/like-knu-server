@@ -7,13 +7,17 @@ import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.controller.dto.datareport.DataReportRequest;
 import com.woopaca.likeknu.entity.Cafeteria;
 import com.woopaca.likeknu.entity.CampusPlace;
+import com.woopaca.likeknu.entity.ChatConversation;
+import com.woopaca.likeknu.entity.ChatMessage;
 import com.woopaca.likeknu.entity.DataReport;
+import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.external.slack.SlackChannels;
 import com.woopaca.likeknu.external.slack.SlackClient;
 import com.woopaca.likeknu.repository.DataReportRepository;
 import com.woopaca.likeknu.repository.CafeteriaRepository;
 import com.woopaca.likeknu.repository.CampusPlaceRepository;
+import com.woopaca.likeknu.repository.ChatMessageRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,6 +57,8 @@ class DataReportServiceTest {
     @Mock
     private CafeteriaRepository cafeteriaRepository;
     @Mock
+    private ChatMessageRepository chatMessageRepository;
+    @Mock
     private DeviceRepository deviceRepository;
     @Mock
     private SlackClient slackClient;
@@ -61,7 +68,8 @@ class DataReportServiceTest {
         dataReportService = new DataReportService(dataReportRepository, deviceRepository, slackClient,
                 new AdminLinks("https://test.local"),
                 List.of(new CampusPlaceReportTargetFinder(campusPlaceRepository),
-                        new CafeteriaReportTargetFinder(cafeteriaRepository)));
+                        new CafeteriaReportTargetFinder(cafeteriaRepository),
+                        new ChatAnswerReportTargetFinder(chatMessageRepository)));
         when(deviceRepository.existsById(DEVICE_ID)).thenReturn(true);
         when(campusPlaceRepository.findById(1L)).thenReturn(Optional.of(CampusPlace.builder()
                 .campus(Campus.CHEONAN)
@@ -106,6 +114,32 @@ class DataReportServiceTest {
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
         verify(slackClient).sendMessageAsync(message.capture(), eq(SlackChannels.REPORT));
         assertThat(message.getValue()).contains("식당메뉴", "신관캠 학생식당 · 12월 25일(금)", "운영하지 않아요");
+    }
+
+    @Test
+    @DisplayName("챗봇 답변은 내용 없이 신고하고, 질문이나 다른 기기의 답변은 신고할 수 없다")
+    void reportChatAnswer() {
+        LocalDateTime now = LocalDateTime.now();
+        ChatConversation conversation = new ChatConversation(
+                Device.builder().id(DEVICE_ID).campus(Campus.CHEONAN).build(), now);
+        when(chatMessageRepository.findByIdAndConversation_Device_Id(7L, DEVICE_ID))
+                .thenReturn(Optional.of(ChatMessage.pendingAnswer(conversation, now)));
+        when(chatMessageRepository.findByIdAndConversation_Device_Id(6L, DEVICE_ID))
+                .thenReturn(Optional.of(ChatMessage.question(conversation, "학생 질문", now)));
+
+        dataReportService.report(DEVICE_ID, new DataReportRequest(DataReportTargetType.CHAT_ANSWER, "7", null, null,
+                DataReportReason.INAPPROPRIATE, ""));
+
+        ArgumentCaptor<DataReport> report = ArgumentCaptor.forClass(DataReport.class);
+        verify(dataReportRepository).save(report.capture());
+        assertThat(report.getValue().getTargetId()).isEqualTo("7");
+        assertThat(report.getValue().getCampus()).isEqualTo(Campus.CHEONAN);
+        assertRejected(new DataReportRequest(DataReportTargetType.CHAT_ANSWER, "6", null, null,
+                DataReportReason.INAPPROPRIATE, ""), "제보할 정보를 찾을 수 없어요");
+        when(deviceRepository.existsById("other-device")).thenReturn(true);
+        assertThatThrownBy(() -> dataReportService.report("other-device", new DataReportRequest(
+                DataReportTargetType.CHAT_ANSWER, "7", null, null, DataReportReason.INAPPROPRIATE, "")))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

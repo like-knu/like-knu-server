@@ -398,6 +398,12 @@ public class ChatTools {
         } else if (content.isHasImage() || !attachments.isEmpty()) {
             notices.add("이미지와 첨부파일의 내용은 읽지 못했다. 물어본 내용이 본문에 없으면 원문을 확인하라고 안내한다.");
         }
+        List<String> mismatches = StringUtils.hasText(content.getContent())
+                ? AnnouncementWeekday.findMismatches(content.getContent(), announcement.getAnnouncementDate()) : List.of();
+        if (!mismatches.isEmpty()) {
+            notices.add("본문에 날짜와 요일이 맞지 않는 곳이 있다: " + String.join(", ", mismatches)
+                    + ". 이 날짜를 말할 때는 적힌 대로 전하고, 공지의 날짜와 요일이 서로 맞지 않으니 문의처에 확인하라고 알린다.");
+        }
         return new AnnouncementDetail(announcement.getAnnouncementTitle(),
                 formatDate(announcement.getAnnouncementDate()),
                 notices.isEmpty() ? null : String.join(" ", notices), content.getContent(), attachments, IF_NOT_FOUND);

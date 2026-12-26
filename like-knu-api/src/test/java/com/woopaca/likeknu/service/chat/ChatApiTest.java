@@ -277,6 +277,8 @@ class ChatApiTest {
 
         await(() -> statusOf(created) == ChatMessageStatus.COMPLETED);
         assertThat(getConversation(created).at("/messages/1/content").asString()).isEqualTo("끊긴 뒤 만든 답변");
+        assertThat(send("GET", "/status", deviceId).at("/data/body/latestAnswer")).isEqualTo(created.data());
+        assertThat(send("GET", "/status", saveDevice()).at("/data/body/latestAnswer").isNull()).isTrue();
     }
 
     @DisplayName("중지하면 AI 호출을 취소하고 그때까지의 내용을 남긴다. 다른 기기는 중지할 수 없다")

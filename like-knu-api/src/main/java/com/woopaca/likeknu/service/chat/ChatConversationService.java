@@ -4,6 +4,7 @@ import com.woopaca.likeknu.ChatMessageStatus;
 import com.woopaca.likeknu.ChatRole;
 import com.woopaca.likeknu.controller.dto.chat.ChatConversationResponse;
 import com.woopaca.likeknu.controller.dto.chat.ChatStatusResponse.InProgress;
+import com.woopaca.likeknu.controller.dto.chat.ChatStatusResponse.LatestAnswer;
 import com.woopaca.likeknu.entity.ChatConversation;
 import com.woopaca.likeknu.entity.ChatMessage;
 import com.woopaca.likeknu.entity.Device;
@@ -108,6 +109,11 @@ public class ChatConversationService {
     public Optional<InProgress> getInProgress(String deviceId) {
         return findInProgress(deviceId)
                 .map(message -> new InProgress(message.getConversation().getPublicId(), message.getId()));
+    }
+
+    public Optional<LatestAnswer> getLatestAnswer(String deviceId) {
+        return messageRepository.findFirstByConversation_Device_IdAndRoleOrderByIdDesc(deviceId, ChatRole.ASSISTANT)
+                .map(message -> new LatestAnswer(message.getConversation().getPublicId(), message.getId()));
     }
 
     public ChatConversationResponse getConversation(String deviceId, String conversationId) {

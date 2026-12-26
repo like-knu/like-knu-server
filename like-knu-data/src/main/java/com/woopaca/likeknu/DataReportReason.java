@@ -13,6 +13,7 @@ public enum DataReportReason {
     WRONG_LOCATION("위치가 달라요"),
     WRONG_TIME("운영 시간이 달라요"),
     CLOSED("운영하지 않아요"),
+    INAPPROPRIATE("부적절한 내용이에요"),
     ETC("기타");
 
     private final String description;

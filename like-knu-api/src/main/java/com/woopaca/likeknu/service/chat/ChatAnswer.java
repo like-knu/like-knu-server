@@ -131,21 +131,14 @@ class ChatAnswer {
 
     /** 답변에서 말한 공지를 고른다. 하나도 없으면 가장 잘 맞는 공지로 대신한다. */
     private List<ChatSource> pickSuggested() {
-        String answer = toComparable(content.toString());
         List<ChatSource> existing = suggestedSources.stream()
                 .filter(source -> !deletedAnnouncementIds.contains(source.id()))
                 .toList();
-        List<ChatSource> mentioned = existing.stream()
-                .filter(source -> answer.contains(toComparable(source.title())))
+        List<ChatSource> mentioned = new MentionedSourceFinder(existing).find(content.toString());
+        return (mentioned.isEmpty() && !onlyMentioned ? existing : mentioned)
+                .stream()
                 .limit(MAX_SUGGESTED_SOURCES)
                 .toList();
-        return mentioned.isEmpty() && !onlyMentioned
-                ? existing.stream().limit(MAX_SUGGESTED_SOURCES).toList() : mentioned;
-    }
-
-    /** AI가 말머리를 빼거나 기호와 띄어쓰기를 바꿔 적어도 같은 제목으로 본다. */
-    private static String toComparable(String text) {
-        return text.replaceAll("\\[[^\\]]*]", "").replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
     private void appendText(String text) {

@@ -91,11 +91,12 @@ public class ChatService {
 
     public ChatStatusResponse getStatus(String deviceId) {
         if (!StringUtils.hasText(deviceId)) {
-            return new ChatStatusResponse(isAvailable(), properties.dailyQuestions(), null, null);
+            return new ChatStatusResponse(isAvailable(), properties.dailyQuestions(), null, null, null);
         }
         return new ChatStatusResponse(isAvailable(), properties.dailyQuestions(),
                 conversationService.getRemainingQuestions(deviceId),
-                conversationService.getInProgress(deviceId).orElse(null));
+                conversationService.getInProgress(deviceId).orElse(null),
+                conversationService.getLatestAnswer(deviceId).orElse(null));
     }
 
     public ChatConversationResponse getConversation(String deviceId, String conversationId) {
