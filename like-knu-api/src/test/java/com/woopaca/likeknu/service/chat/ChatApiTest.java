@@ -1,5 +1,8 @@
 package com.woopaca.likeknu.service.chat;
 
+import com.anthropic.core.JsonValue;
+import com.anthropic.core.http.Headers;
+import com.anthropic.errors.UnauthorizedException;
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.Category;
 import com.woopaca.likeknu.ChatMessageStatus;
@@ -8,11 +11,14 @@ import com.woopaca.likeknu.collector.announcement.content.AnnouncementBody;
 import com.woopaca.likeknu.collector.announcement.content.AnnouncementBodyClient;
 import com.woopaca.likeknu.entity.AcademicCalendar;
 import com.woopaca.likeknu.entity.Announcement;
+import com.woopaca.likeknu.entity.ChatUsage;
 import com.woopaca.likeknu.entity.Device;
+import com.woopaca.likeknu.external.slack.SlackClient;
 import com.woopaca.likeknu.repository.AcademicCalendarRepository;
 import com.woopaca.likeknu.repository.AnnouncementContentRepository;
 import com.woopaca.likeknu.repository.AnnouncementRepository;
 import com.woopaca.likeknu.repository.ChatMessageRepository;
+import com.woopaca.likeknu.repository.ChatUsageRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -34,6 +40,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.Resource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -43,6 +50,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -54,10 +62,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
@@ -73,7 +84,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** 실제 HTTP 연결로 답변 스트리밍을 확인한다. AI만 가짜다. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "chat.answer-timeout=3s")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"chat.answer-timeout=3s", "chat.max-concurrent=4"})
 class ChatApiTest {
 
     @TestConfiguration
@@ -97,6 +108,14 @@ class ChatApiTest {
 
     @LocalServerPort
     private int port;
+    @MockitoBean
+    private SlackClient slackClient;
+    @Autowired
+    private ChatUsageRepository usageRepository;
+    @Autowired
+    private ChatService chatService;
+    @Autowired
+    private ChatBudget budget;
     @MockitoBean
     private AnnouncementBodyClient bodyClient;
     @Autowired
@@ -129,8 +148,12 @@ class ChatApiTest {
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws Exception {
+        // 남은 답변을 끝내고, 어떤 경우로 끝나도 자리를 돌려줬는지 확인한다.
+        chatService.stopAll();
+        await(() -> slots().availablePermits() == 4);
         calendarRepository.deleteAll();
+        usageRepository.deleteAll();
     }
 
     @DisplayName("도구로 조회한 뒤 답변을 조각으로 보내고 저장한다")
@@ -292,7 +315,32 @@ class ChatApiTest {
 
         assertThat(messageRepository.findById(messageId).orElseThrow().getStatus())
                 .isEqualTo(ChatMessageStatus.STOPPED);
-        assertThat(ask(null, "다음 질문")).extracting(Event::name).endsWith("done");
+        List<Event> answered = ask(null, "다음 질문");
+        assertThat(answered).extracting(Event::name).endsWith("done");
+
+        // 이미 끝난 답변을 중지해도 횟수는 돌아오지 않는다.
+        int remaining = remainingQuestions();
+        assertThat(status("POST", "/messages/" + answered.get(0).data().path("messageId").asLong() + "/stop",
+                deviceId, "")).isEqualTo(200);
+        assertThat(remainingQuestions()).isEqualTo(remaining);
+    }
+
+    @DisplayName("거절한 질문은 IP의 횟수에 넣지 않는다")
+    @Test
+    void should_countOnlyAcceptedQuestions() throws Exception {
+        model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
+        int before = countedByIp();
+        assertThat(status("POST", "/messages", deviceId, "{\"content\": \" \"}")).isEqualTo(400);
+        assertThat(countedByIp()).isEqualTo(before);
+        ask(null, "질문");
+        assertThat(countedByIp()).isEqualTo(before + 1);
+    }
+
+    @SuppressWarnings("unchecked")
+    private int countedByIp() {
+        Object limiter = ReflectionTestUtils.getField(chatService, "ipLimiter");
+        return ((Map<String, Integer>) ReflectionTestUtils.getField(limiter, "counts")).values()
+                .stream().mapToInt(Integer::intValue).sum();
     }
 
     @DisplayName("답변 저장은 한 번 더 시도하고, 그래도 실패하면 완료가 아닌 오류로 알린다")
@@ -300,13 +348,13 @@ class ChatApiTest {
     void should_reportError_when_saveFails() throws Exception {
         model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
         doThrow(new IllegalStateException("저장 실패")).doCallRealMethod()
-                .when(conversationService).finish(any(), any(), any(), any());
+                .when(conversationService).finish(any(), any(), any(), any(), any());
         List<Event> retried = ask(null, "질문");
         assertThat(retried).extracting(Event::name).endsWith("done");
         assertThat(statusOf(retried.get(0))).isEqualTo(ChatMessageStatus.COMPLETED);
 
         doThrow(new IllegalStateException("저장 실패"))
-                .when(conversationService).finish(any(), any(), any(), any());
+                .when(conversationService).finish(any(), any(), any(), any(), any());
         assertThat(ask(null, "질문")).extracting(Event::name).endsWith("error").doesNotContain("done");
     }
 
@@ -329,7 +377,11 @@ class ChatApiTest {
     @Test
     void should_answerOnlyOne_when_concurrent() {
         model.answerWith(call -> Flux.just(text("답변")).delaySequence(Duration.ofSeconds(1)));
-        List<CompletableFuture<Integer>> requests = IntStream.range(0, 5)
+        assertThat(askConcurrently(5)).containsExactlyInAnyOrder(200, 400, 400, 400, 400);
+    }
+
+    private List<Integer> askConcurrently(int count) {
+        List<CompletableFuture<Integer>> requests = IntStream.range(0, count)
                 .mapToObj(i -> CompletableFuture.supplyAsync(() -> {
                     try {
                         return status("POST", "/messages", deviceId, "{\"content\": \"질문\"}");
@@ -338,8 +390,7 @@ class ChatApiTest {
                     }
                 }))
                 .toList();
-        assertThat(requests).extracting(CompletableFuture::join)
-                .containsExactlyInAnyOrder(200, 400, 400, 400, 400);
+        return requests.stream().map(CompletableFuture::join).toList();
     }
 
     @DisplayName("답변을 기다리는 동안 DB 연결을 잡지 않는다")
@@ -385,6 +436,152 @@ class ChatApiTest {
         assertThat(status("POST", "/messages", deviceId, "{\"content\": \" \"}")).isEqualTo(400);
         assertThat(status("POST", "/messages", deviceId, "{\"content\": \"" + "가".repeat(301) + "\"}")).isEqualTo(400);
         assertThat(model.prompts).isEmpty();
+    }
+
+    @DisplayName("횟수가 한 번 남았을 때 겹쳐 질문해도 하나만 답하고, 대화를 지워도 횟수는 돌아오지 않는다")
+    @Test
+    void should_limitDailyQuestions() throws Exception {
+        for (int i = 0; i < 8; i++) {
+            saveUsage(deviceId, i % 2 == 0 ? ChatMessageStatus.COMPLETED : ChatMessageStatus.STOPPED, "0", 0);
+        }
+        saveUsage(deviceId, ChatMessageStatus.FAILED, "0", 0);
+        saveUsage(deviceId, ChatMessageStatus.COMPLETED, "0", 1);
+        assertThat(remainingQuestions()).isEqualTo(2);
+
+        model.answerWith(call -> Flux.just(text("답변"), end(100, 10)));
+        Event created = ask(null, "질문").get(0);
+        chatService.deleteConversation(deviceId, created.data().path("conversationId").asString());
+        assertThat(remainingQuestions()).isEqualTo(1);
+
+        assertThat(askConcurrently(5)).containsExactlyInAnyOrder(200, 400, 400, 400, 400);
+        await(() -> model.prompts.size() == 2 && lastUsage().getStatus() == ChatMessageStatus.COMPLETED);
+        assertThat(remainingQuestions()).isZero();
+        assertThat(status("POST", "/messages", deviceId, "{\"content\": \"질문\"}")).isEqualTo(400);
+        assertThat(model.prompts).hasSize(2);
+    }
+
+    @DisplayName("답변에 실패하면 횟수는 돌려주고 비용은 남긴다. 실패를 되풀이하면 막는다")
+    @Test
+    void should_refund_when_failed() throws Exception {
+        model.answerWith(call -> Flux.just(text("일부"), end("refusal")));
+        assertThat(ask(null, "질문")).extracting(Event::name).endsWith("error");
+        assertThat(remainingQuestions()).isEqualTo(10);
+        assertThat(lastUsage().getCost()).isPositive();
+
+        for (int i = 0; i < 29; i++) {
+            saveUsage(deviceId, ChatMessageStatus.FAILED, "0", 0);
+        }
+        assertThat(remainingQuestions()).isZero();
+        assertThat(status("POST", "/messages", deviceId, "{\"content\": \"질문\"}")).isEqualTo(400);
+    }
+
+    @DisplayName("도구를 부른 요청과 마지막 요청의 사용량을 모두 더해 저장하고, 중지하면 어림한 비용을 더한다")
+    @Test
+    void should_recordUsage() throws Exception {
+        model.answerWith(call -> call == 0
+                ? toolCalls(call, 1, "search_schedules", "{\"keyword\": \"수강신청\"}").concatWith(
+                Flux.just(end(1_000, 100)))
+                : Flux.just(text("답변"), end(2_000, 200)));
+        assertThat(ask(null, "질문")).extracting(Event::name).endsWith("done");
+        assertThat(lastUsage()).satisfies(usage -> {
+            assertThat(usage.getStatus()).isEqualTo(ChatMessageStatus.COMPLETED);
+            assertThat(usage.getInputTokens()).isEqualTo(3_000);
+            assertThat(usage.getOutputTokens()).isEqualTo(300);
+            assertThat(usage.getCost()).isEqualByComparingTo("0.00045");
+        });
+
+        model.answerWith(call -> Flux.just(text("절반")).concatWith(Mono.never()));
+        try (InputStream body = open(null, "질문")) {
+            BufferedReader reader = reader(body);
+            Event created = readEvent(reader);
+            readEvent(reader);
+            assertThat(lastUsage().getCost()).isEqualByComparingTo("0.01");
+            status("POST", "/messages/" + created.data().path("messageId").asLong() + "/stop", deviceId, "");
+        }
+        assertThat(lastUsage().getStatus()).isEqualTo(ChatMessageStatus.STOPPED);
+        assertThat(lastUsage().getCost()).isBetween(new BigDecimal("0.002"), new BigDecimal("0.01"));
+    }
+
+    @DisplayName("예산을 다 썼거나 AI 계정을 쓸 수 없으면 챗봇을 닫고 AI를 부르지 않는다")
+    @Test
+    void should_close_when_budgetIsSpentOrAccountIsUnusable() throws Exception {
+        model.answerWith(call -> Flux.error(UnauthorizedException.builder().headers(Headers.builder().build())
+                .body(JsonValue.from("invalid x-api-key")).build()));
+        assertThat(isAvailable()).isTrue();
+        assertThat(lastEvent(ask(null, "질문")).data().path("message").asString()).contains("사용할 수 없어요");
+        assertThat(lastUsage().getCost()).isZero();
+        assertThat(isAvailable()).isFalse();
+        ReflectionTestUtils.setField(budget, "suspendedUntil", Instant.MIN);
+        assertThat(isAvailable()).isTrue();
+
+        saveUsage("other", ChatMessageStatus.COMPLETED, "10", 0);
+        assertThat(isAvailable()).isFalse();
+        assertThat(status("POST", "/messages", deviceId, "{\"content\": \"질문\"}")).isEqualTo(400);
+        assertThat(model.prompts).hasSize(1);
+    }
+
+    @DisplayName("개인정보는 저장하거나 AI에 보내기 전에 가린다")
+    @Test
+    void should_maskPersonalInfo() throws Exception {
+        model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
+        Event created = ask(null, "내 번호 010-0000-0000인데 장학금 돼?").get(0);
+        assertThat(model.prompts.get(0).getContents()).contains("장학금 돼?").doesNotContain("010-0000-0000");
+        assertThat(getConversation(created).at("/messages/0/content").asString())
+                .isEqualTo("내 번호 (개인정보 가림)인데 장학금 돼?");
+    }
+
+    @DisplayName("동시에 만들 수 있는 수를 넘으면 안내하고, 자리가 나면 다시 받는다")
+    @Test
+    void should_limitConcurrentAnswers() throws Exception {
+        model.answerWith(call -> Flux.never());
+        List<InputStream> streams = new ArrayList<>();
+        try {
+            for (int i = 0; i < 4; i++) {
+                deviceId = saveDevice();
+                streams.add(open(null, "질문"));
+            }
+            String last = deviceId;
+            deviceId = saveDevice();
+            assertThat(status("POST", "/messages", deviceId, "{\"content\": \"질문\"}")).isEqualTo(400);
+            assertThat(status("POST", "/messages/" + usagesOf(last).get(0).getMessageId() + "/stop", last, ""))
+                    .isEqualTo(200);
+            // 거절된 질문도 자리를 돌려준다.
+            assertThat(status("POST", "/messages", deviceId, "{\"content\": \" \"}")).isEqualTo(400);
+            model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
+            assertThat(ask(null, "질문")).extracting(Event::name).endsWith("done");
+        } finally {
+            for (InputStream stream : streams) {
+                stream.close();
+            }
+        }
+    }
+
+    private void saveUsage(String device, ChatMessageStatus status, String cost, int daysAgo) {
+        ChatUsage usage = new ChatUsage(-Math.abs(UUID.randomUUID().getMostSignificantBits() / 2), device, "모델",
+                BigDecimal.ZERO, LocalDateTime.now().minusDays(daysAgo));
+        usage.finish(status, 0, 0, 0, 0, new BigDecimal(cost));
+        usageRepository.save(usage);
+    }
+
+    private List<ChatUsage> usagesOf(String device) {
+        return usageRepository.findByDeviceIdAndCreatedAtGreaterThanEqual(device, LocalDate.now().atStartOfDay());
+    }
+
+    private ChatUsage lastUsage() {
+        List<ChatUsage> usages = usagesOf(deviceId);
+        return usages.stream().max(Comparator.comparing(ChatUsage::getId)).orElseThrow();
+    }
+
+    private Semaphore slots() {
+        return (Semaphore) ReflectionTestUtils.getField(chatService, "slots");
+    }
+
+    private int remainingQuestions() {
+        return chatService.getStatus(deviceId).remainingQuestions();
+    }
+
+    private boolean isAvailable() throws Exception {
+        return send("GET", "/status", deviceId).at("/data/body/available").asBoolean();
     }
 
     private String saveDevice() {

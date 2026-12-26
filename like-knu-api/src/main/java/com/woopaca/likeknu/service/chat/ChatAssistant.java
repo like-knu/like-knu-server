@@ -25,7 +25,7 @@ public class ChatAssistant {
         this.chatClient = chatClient;
     }
 
-    Flux<ChatResponse> answer(ChatTurn turn, ChatToolSession session) {
+    Flux<ChatResponse> answer(ChatTurn turn, ChatToolSession session, ChatUsageMeter meter) {
         List<Message> messages = new ArrayList<>();
         turn.history().forEach(exchange -> {
             messages.add(new UserMessage(exchange.question()));
@@ -36,6 +36,7 @@ public class ChatAssistant {
         return chatClient.prompt()
                 .messages(messages)
                 .toolContext(session.toContext())
+                .advisors(advisors -> advisors.param(ChatUsageMeter.CONTEXT_KEY, meter))
                 .stream()
                 .chatResponse();
     }

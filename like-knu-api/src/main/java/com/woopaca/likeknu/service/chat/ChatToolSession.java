@@ -65,6 +65,11 @@ class ChatToolSession {
         answer.suggestSources(sources, onlyMentioned);
     }
 
+    /** 학교가 지운 공지는 출처로 쓰지 않는다. */
+    void excludeDeleted(String announcementId) {
+        answer.excludeDeleted(announcementId);
+    }
+
     /**
      * AI에 긴 공지 ID 대신 알려 줄 번호를 정한다. AI가 ID를 잘못 옮겨 적거나 검색하지 않은 공지를 여는 일을 막는다.
      */

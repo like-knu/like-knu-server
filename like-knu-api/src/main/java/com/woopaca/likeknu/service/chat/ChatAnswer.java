@@ -10,6 +10,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -25,14 +26,17 @@ class ChatAnswer {
 
     private final Sinks.Many<ChatEvent> events = Sinks.many().unicast().onBackpressureBuffer();
     private final Disposable.Swap aiSubscription = Disposables.swap();
+    private final ChatUsageMeter meter;
     private final StringBuilder content = new StringBuilder();
     private final Set<ChatSource> sources = new LinkedHashSet<>();
     private List<ChatSource> suggestedSources = List.of();
+    private final Set<String> deletedAnnouncementIds = new HashSet<>();
     private boolean onlyMentioned;
     private FinishReasonCategory finishReason = FinishReasonCategory.UNSPECIFIED;
     private boolean closed;
 
-    ChatAnswer(ChatTurn turn) {
+    ChatAnswer(ChatTurn turn, ChatUsageMeter meter) {
+        this.meter = meter;
         emit(new ChatEvent.Created(turn.conversationId(), turn.messageId()));
     }
 
@@ -79,6 +83,10 @@ class ChatAnswer {
         this.onlyMentioned = onlyMentioned;
     }
 
+    synchronized void excludeDeleted(String announcementId) {
+        deletedAnnouncementIds.add(announcementId);
+    }
+
     /**
      * 더는 내용이 바뀌지 않게 닫는다. AI의 완료와 중지 요청이 겹치면 먼저 부른 쪽만 결과를 받는다.
      *
@@ -97,7 +105,7 @@ class ChatAnswer {
         closed = true;
         return new Result(status, content.toString().strip(),
                 status == ChatMessageStatus.FAILED ? List.of() : usedSources(),
-                finishReason == FinishReasonCategory.FILTERED);
+                finishReason == FinishReasonCategory.FILTERED, meter.total());
     }
 
     /** 결과를 저장한 뒤에 부른다. 앱이 마지막 이벤트를 받고 바로 다시 불러와도 끝난 답변이 보인다. */
@@ -124,12 +132,15 @@ class ChatAnswer {
     /** 답변에서 말한 공지를 고른다. 하나도 없으면 가장 잘 맞는 공지로 대신한다. */
     private List<ChatSource> pickSuggested() {
         String answer = toComparable(content.toString());
-        List<ChatSource> mentioned = suggestedSources.stream()
+        List<ChatSource> existing = suggestedSources.stream()
+                .filter(source -> !deletedAnnouncementIds.contains(source.id()))
+                .toList();
+        List<ChatSource> mentioned = existing.stream()
                 .filter(source -> answer.contains(toComparable(source.title())))
                 .limit(MAX_SUGGESTED_SOURCES)
                 .toList();
         return mentioned.isEmpty() && !onlyMentioned
-                ? suggestedSources.stream().limit(MAX_SUGGESTED_SOURCES).toList() : mentioned;
+                ? existing.stream().limit(MAX_SUGGESTED_SOURCES).toList() : mentioned;
     }
 
     /** AI가 말머리를 빼거나 기호와 띄어쓰기를 바꿔 적어도 같은 제목으로 본다. */
@@ -150,10 +161,11 @@ class ChatAnswer {
         events.tryEmitNext(event);
     }
 
-    record Result(ChatMessageStatus status, String content, List<ChatSource> sources, boolean isRefused) {
+    record Result(ChatMessageStatus status, String content, List<ChatSource> sources, boolean isRefused,
+                  ChatUsageMeter.Total usage) {
 
         Result toFailed() {
-            return new Result(ChatMessageStatus.FAILED, content, List.of(), false);
+            return new Result(ChatMessageStatus.FAILED, content, List.of(), false, usage);
         }
     }
 }

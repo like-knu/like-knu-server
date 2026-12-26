@@ -17,6 +17,17 @@ spring:
         max-total-tool-calls: 7
         on-limit-exceeded: RETURN_ERROR_RESPONSE
 
+# 모델을 바꾸면 ChatPrice에 요금도 추가한다. 비용은 달러.
+chat:
+  answer-timeout: 60s
+  daily-questions: 10
+  max-concurrent: 20
+  hourly-questions-per-ip: 200
+  daily-budget: 10
+  monthly-budget: 100
+  # 한 달 예산이 새로 시작하는 날. API 크레딧이 채워지는 결제일과 맞춘다.
+  budget-start-day: 1
+
 ---
 
 spring:

@@ -1,11 +1,13 @@
 package com.woopaca.likeknu.controller;
 
+import com.woopaca.likeknu.config.ClientAddress;
 import com.woopaca.likeknu.controller.dto.base.ResponseDto;
 import com.woopaca.likeknu.controller.dto.chat.ChatConversationResponse;
 import com.woopaca.likeknu.controller.dto.chat.ChatQuestionRequest;
 import com.woopaca.likeknu.controller.dto.chat.ChatStatusResponse;
 import com.woopaca.likeknu.service.chat.ChatEvent;
 import com.woopaca.likeknu.service.chat.ChatService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -40,10 +42,11 @@ public class ChatController {
     @PostMapping("/messages")
     public ResponseEntity<Flux<ServerSentEvent<ChatEvent>>> ask(
             @RequestBody ChatQuestionRequest request,
-            @RequestHeader(name = "Device-Id", required = false) String deviceId
+            @RequestHeader(name = "Device-Id", required = false) String deviceId,
+            HttpServletRequest httpRequest
     ) {
         Flux<ServerSentEvent<ChatEvent>> events = chatService
-                .ask(deviceId, request.conversationId(), request.content())
+                .ask(deviceId, ClientAddress.of(httpRequest), request.conversationId(), request.content())
                 .map(event -> ServerSentEvent.<ChatEvent>builder(event).event(event.name()).build());
         Flux<ServerSentEvent<ChatEvent>> heartbeats = Flux.interval(HEARTBEAT_INTERVAL)
                 .onBackpressureDrop()

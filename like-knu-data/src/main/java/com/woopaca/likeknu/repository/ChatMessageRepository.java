@@ -29,4 +29,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM ChatMessage m WHERE m.conversation.id = :conversationId")
     void deleteByConversationId(@Param("conversationId") Long conversationId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM ChatMessage m WHERE m.createdAt < :before")
+    int deleteByCreatedAtBefore(@Param("before") LocalDateTime before);
 }

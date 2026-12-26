@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -211,13 +212,16 @@ class AnnouncementFinder {
         };
     }
 
+    /** 학교가 글을 되살렸거나 잘못 판정했을 수 있어, 오래된 표시는 쓰지 않고 다시 확인하게 한다. */
     private static Specification<Announcement> isDeleted() {
         return (announcement, query, builder) -> {
             Subquery<String> deleted = query.subquery(String.class);
             Root<AnnouncementContent> content = deleted.from(AnnouncementContent.class);
             deleted.select(content.get("announcementId"))
                     .where(builder.equal(content.get("announcementId"), announcement.get("id")),
-                            builder.isTrue(content.get("deleted")));
+                            builder.isTrue(content.get("deleted")),
+                            builder.greaterThan(content.get("fetchedAt"),
+                                    LocalDateTime.now().minus(AnnouncementContentReader.MAX_AGE)));
             return builder.exists(deleted);
         };
     }

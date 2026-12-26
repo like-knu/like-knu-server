@@ -230,6 +230,7 @@ public class ChatTools {
             }
             Optional<AnnouncementContent> read = contentReader.read(announcement);
             if (read.filter(AnnouncementContent::isDeleted).isPresent()) {
+                session.excludeDeleted(announcement.getId());
                 return new Notice(describeDeleted(List.of(announcement)));
             }
             session.addSource(ChatSource.announcement(announcement));
@@ -314,8 +315,9 @@ public class ChatTools {
             }
             int deletedBefore = deleted.size();
             for (AnnouncementItem item : found.announcements()) {
-                if (!periods.containsKey(item.number()) && System.nanoTime() < deadline) {
-                    periods.put(item.number(), findPeriods(item, deleted, session));
+                Duration remaining = Duration.ofNanos(deadline - System.nanoTime());
+                if (!periods.containsKey(item.number()) && remaining.compareTo(Duration.ZERO) > 0) {
+                    periods.put(item.number(), findPeriods(item, remaining, deleted, session));
                 }
             }
             if (deleted.size() == deletedBefore) {
@@ -343,17 +345,19 @@ public class ChatTools {
     }
 
     /** @param deleted 학교가 지운 공지면 번호를 넣는다 */
-    private List<String> findPeriods(AnnouncementItem item, Set<Integer> deleted, ChatToolSession session) {
+    private List<String> findPeriods(AnnouncementItem item, Duration timeLimit, Set<Integer> deleted,
+                                     ChatToolSession session) {
         try {
             Announcement announcement = session.findAnnouncementId(item.number())
                     .flatMap(announcementRepository::findById)
                     .orElseThrow();
-            AnnouncementContent content = contentReader.read(announcement).orElse(null);
+            AnnouncementContent content = contentReader.read(announcement, timeLimit).orElse(null);
             if (content == null) {
                 return PERIOD_UNKNOWN;
             }
             if (content.isDeleted()) {
                 deleted.add(item.number());
+                session.excludeDeleted(announcement.getId());
             }
             return toPeriods(announcement, content);
         } catch (RuntimeException exception) {

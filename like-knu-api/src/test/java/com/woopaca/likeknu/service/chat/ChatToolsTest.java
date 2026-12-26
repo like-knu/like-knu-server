@@ -70,12 +70,14 @@ class ChatToolsTest {
     private TestEntityManager entityManager;
 
     private final LocalDate today = LocalDate.now();
-    private final ChatAnswer answer = new ChatAnswer(new ChatTurn("대화", 1L, Campus.CHEONAN, null, "질문", List.of()));
+    private final ChatAnswer answer = new ChatAnswer(new ChatTurn("대화", 1L, Campus.CHEONAN, null, "질문", List.of()),
+            new ChatUsageMeter(ChatPrice.CLAUDE_HAIKU_5_5));
     private final ToolContext context = new ToolContext(
             new ChatToolSession(Campus.CHEONAN, null, answer).toContext());
 
     @BeforeEach
     void setUp() {
+        when(contentReader.read(any(), any())).thenAnswer(invocation -> contentReader.read(invocation.getArgument(0)));
         saveCafeteria("학생식당", Campus.CHEONAN, "제육볶음");
         saveCafeteria("드림", Campus.SINGWAN, "비빔밥");
     }
@@ -326,6 +328,34 @@ class ChatToolsTest {
                 });
         assertThat(chatTools.searchAnnouncements("근로", null, null, null, null, context))
                 .isInstanceOfSatisfying(AnnouncementSearch.class, found -> assertThat(found.deleted()).contains("삭제됐다"));
+    }
+
+    @DisplayName("본문을 읽다가 지워진 것을 알게 된 공지는 출처로 남기지 않는다")
+    @Test
+    void should_excludeSource_when_deletedIsFoundLater() {
+        Announcement deleted = saveAnnouncement("창업 공모전", Category.STUDENT_NEWS, Campus.ALL, null, 1);
+        chatTools.searchAnnouncements("공모전", null, null, null, null, context);
+        when(contentReader.read(deleted)).thenReturn(Optional.of(deletedContent(deleted, LocalDateTime.now())));
+
+        assertThat(chatTools.readAnnouncement(1, context)).isInstanceOf(Notice.class);
+        assertThat(answer.close(ChatMessageStatus.STOPPED).sources()).isEmpty();
+    }
+
+    @DisplayName("지워졌다는 표시가 오래됐으면 다시 확인한다")
+    @Test
+    void should_checkAgain_when_deletedMarkIsOld() {
+        Announcement restored = saveAnnouncement("창업 공모전", Category.STUDENT_NEWS, Campus.ALL, null, 10);
+        entityManager.persistAndFlush(deletedContent(restored, LocalDateTime.now().minusDays(8)));
+
+        assertThat(titles(chatTools.searchAnnouncements("공모전", null, null, null, null, context)))
+                .containsExactly("창업 공모전");
+        verify(contentReader).read(restored);
+    }
+
+    private AnnouncementContent deletedContent(Announcement announcement, LocalDateTime fetchedAt) {
+        return AnnouncementContent.builder().announcementId(announcement.getId())
+                .title(announcement.getAnnouncementTitle()).content("").attachments(List.of())
+                .deleted(true).fetchedAt(fetchedAt).build();
     }
 
     @DisplayName("전에 저장한 본문으로 답할 때는 읽은 날짜와 바뀌었을 수 있다는 것을 알린다")

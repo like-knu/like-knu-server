@@ -4,6 +4,8 @@ import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -52,6 +54,14 @@ class FakeChatModel implements ChatModel {
     static ChatResponse end(String finishReason) {
         return new ChatResponse(List.of(new Generation(new AssistantMessage(""),
                 ChatGenerationMetadata.builder().finishReason(finishReason).build())));
+    }
+
+    /** 실제 AI처럼 요청의 마지막 조각에 사용량을 담는다. */
+    static ChatResponse end(int promptTokens, int completionTokens) {
+        return ChatResponse.builder().from(end("end_turn"))
+                .metadata(ChatResponseMetadata.builder()
+                        .usage(new DefaultUsage(promptTokens, completionTokens)).build())
+                .build();
     }
 
     static Flux<ChatResponse> toolCalls(int round, int count, String name, String arguments) {

@@ -10,11 +10,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * 공지 본문을 원문에서 읽고 저장해 둔다. 원문을 기다리는 동안 DB 연결을 잡지 않도록 트랜잭션 없이 부른다.
@@ -40,13 +43,24 @@ class AnnouncementContentReader {
      * 너무 오래됐거나 저장한 본문이 없으면 비어 있다. 학교가 지운 공지는 {@link AnnouncementContent#isDeleted}가 true다.
      */
     Optional<AnnouncementContent> read(Announcement announcement) {
+        return read(announcement, () -> bodyClient.fetch(announcement.getAnnouncementUrl()));
+    }
+
+    /** @param timeLimit 원문을 기다릴 시간. 지나면 연결하지 못한 것으로 본다. */
+    Optional<AnnouncementContent> read(Announcement announcement, Duration timeLimit) {
+        return read(announcement, () -> Mono.fromCallable(() -> bodyClient.fetch(announcement.getAnnouncementUrl()))
+                .subscribeOn(Schedulers.boundedElastic())
+                .block(timeLimit));
+    }
+
+    private Optional<AnnouncementContent> read(Announcement announcement, Supplier<Optional<AnnouncementBody>> source) {
         Optional<AnnouncementContent> saved = contentRepository.findById(announcement.getId());
         LocalDateTime now = LocalDateTime.now();
         if (saved.filter(content -> !isOutdated(content, announcement)).isPresent()) {
             return saved;
         }
         try {
-            Optional<AnnouncementContent> fetched = bodyClient.fetch(announcement.getAnnouncementUrl())
+            Optional<AnnouncementContent> fetched = source.get()
                     .map(body -> toContent(announcement, body, now));
             fetched.ifPresentOrElse(this::save, () -> log.warn(
                     "[AnnouncementContentReader] 본문을 찾지 못함. announcementId: {}", announcement.getId()));

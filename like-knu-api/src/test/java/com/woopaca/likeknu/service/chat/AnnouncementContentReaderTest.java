@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.client.ResourceAccessException;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -120,6 +121,24 @@ class AnnouncementContentReaderTest {
             assertThat(content.isDeleted()).isTrue();
             assertThat(content.getContent()).isEmpty();
         });
+    }
+
+    @DisplayName("원문이 제한 시간 안에 오지 않으면 기다리지 않고 전에 저장한 본문을 쓴다")
+    @Test
+    void should_stopWaiting_when_sourceIsSlow() {
+        saveContent("공지", LocalDateTime.now().minusDays(2));
+        when(bodyClient.fetch(any())).thenAnswer(invocation -> {
+            Thread.sleep(5_000);
+            return Optional.empty();
+        });
+        long start = System.nanoTime();
+        assertThat(reader.read(announcement, Duration.ofMillis(200))).get()
+                .extracting(AnnouncementContent::getContent).isEqualTo("옛 본문");
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(3));
+
+        doThrow(new AnnouncementDeletedException()).when(bodyClient).fetch(any());
+        assertThat(reader.read(announcement, Duration.ofSeconds(3))).get()
+                .extracting(AnnouncementContent::isDeleted).isEqualTo(true);
     }
 
     private void saveContent(String title, LocalDateTime fetchedAt) {

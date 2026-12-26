@@ -44,6 +44,7 @@ public class ChatConversationService {
     private final ChatMessageRepository messageRepository;
     private final DeviceRepository deviceRepository;
     private final DeviceDepartmentRepository deviceDepartmentRepository;
+    private final ChatUsageLimiter usageLimiter;
     private final ObjectMapper objectMapper;
 
     /**
@@ -51,7 +52,7 @@ public class ChatConversationService {
      */
     @Transactional
     public ChatTurn begin(String deviceId, String conversationId, String content) {
-        String question = validateQuestion(content);
+        String question = PersonalInfoMasker.mask(validateQuestion(content));
         if (!StringUtils.hasText(deviceId)) {
             throw new BusinessException("기기 정보를 확인할 수 없어요.");
         }
@@ -60,6 +61,7 @@ public class ChatConversationService {
         if (findInProgress(deviceId).isPresent()) {
             throw new BusinessException("아직 답변을 만들고 있어요. 끝난 뒤에 다시 질문해 주세요.");
         }
+        usageLimiter.validateRemaining(deviceId);
 
         LocalDateTime now = LocalDateTime.now();
         ChatConversation conversation = StringUtils.hasText(conversationId)
@@ -70,6 +72,7 @@ public class ChatConversationService {
 
         messageRepository.save(ChatMessage.question(conversation, question, now));
         ChatMessage answer = messageRepository.save(ChatMessage.pendingAnswer(conversation, now));
+        usageLimiter.reserve(deviceId, answer.getId(), now);
         Long departmentId = deviceDepartmentRepository.findByDevice_Id(deviceId)
                 .map(selected -> selected.getDepartment().getId())
                 .orElse(null);
@@ -78,7 +81,9 @@ public class ChatConversationService {
     }
 
     @Transactional
-    public void finish(Long messageId, ChatMessageStatus status, String content, List<ChatSource> sources) {
+    public void finish(Long messageId, ChatMessageStatus status, String content, List<ChatSource> sources,
+                       ChatUsageMeter.Total usage) {
+        usageLimiter.finish(messageId, status, usage);
         // 답변을 만드는 동안 학생이 대화를 지웠으면 저장할 곳이 없다.
         messageRepository.findById(messageId)
                 .ifPresent(message -> message.finish(status, content,
@@ -90,8 +95,14 @@ public class ChatConversationService {
     public void stopInterrupted(Long messageId) {
         messageRepository.findById(messageId)
                 .filter(message -> message.getStatus() == ChatMessageStatus.IN_PROGRESS)
-                .ifPresent(message -> message.finish(
-                        ChatMessageStatus.STOPPED, message.getContent(), message.getSources()));
+                .ifPresent(message -> {
+                    message.finish(ChatMessageStatus.STOPPED, message.getContent(), message.getSources());
+                    usageLimiter.interrupt(messageId);
+                });
+    }
+
+    public int getRemainingQuestions(String deviceId) {
+        return usageLimiter.getRemaining(deviceId);
     }
 
     public Optional<InProgress> getInProgress(String deviceId) {

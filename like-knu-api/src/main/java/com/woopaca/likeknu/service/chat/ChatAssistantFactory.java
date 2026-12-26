@@ -21,7 +21,7 @@ public final class ChatAssistantFactory {
                 .defaultOptions(options)
                 .defaultTools(chatTools)
                 .defaultAdvisors(new LimitedToolCallingAdvisor(toolCallingManager, maxToolCalls),
-                        new EmptyAnswerRetryAdvisor())
+                        new EmptyAnswerRetryAdvisor(), new UsageMeterAdvisor())
                 .build());
     }
 }
