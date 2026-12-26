@@ -44,7 +44,7 @@ public class AdminControllerAdvice {
 
     private static String toAdminPath(String referer) {
         try {
-            var uri = UriComponentsBuilder.fromHttpUrl(referer).build();
+            var uri = UriComponentsBuilder.fromUriString(referer).build();
             if (uri.getPath() != null && uri.getPath().startsWith("/admin")) {
                 return uri.getQuery() == null ? uri.getPath() : uri.getPath() + "?" + uri.getQuery();
             }

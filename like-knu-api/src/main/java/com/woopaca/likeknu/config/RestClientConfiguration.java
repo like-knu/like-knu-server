@@ -62,9 +62,10 @@ public class RestClientConfiguration {
     }
 
     @Bean
-    public RestClient restClient(HttpComponentsClientHttpRequestFactory requestFactory) {
-        return RestClient.builder()
-                .requestFactory(requestFactory)
+    public RestClient restClient(
+            RestClient.Builder restClientBuilder, HttpComponentsClientHttpRequestFactory requestFactory
+    ) {
+        return restClientBuilder.requestFactory(requestFactory)
                 .build();
     }
 }

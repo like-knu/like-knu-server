@@ -39,5 +39,8 @@ spring:
     import:
       - classpath:monitoring/monitoring.yml
       - classpath:secrets/application-common.properties
+  # 이미 배포된 앱이 받는 JSON과 보내는 요청이 달라지지 않게 Jackson 2의 기본 규칙을 유지한다.
+  jackson:
+    use-jackson2-defaults: true
   profiles:
     active: local

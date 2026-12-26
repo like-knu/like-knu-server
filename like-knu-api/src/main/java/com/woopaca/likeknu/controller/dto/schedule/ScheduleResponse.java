@@ -12,7 +12,7 @@ import java.util.List;
 public class ScheduleResponse {
 
     private String scheduleCriterion;
-    private List<ScheduleListDto> ScheduleWrapper;
+    private List<ScheduleListDto> scheduleWrapper;
 
     @JsonIgnore
     private LocalDate localDate;
@@ -20,7 +20,7 @@ public class ScheduleResponse {
     @Builder
     public ScheduleResponse(String scheduleCriterion, List<ScheduleListDto> scheduleWrapper, LocalDate localDate) {
         this.scheduleCriterion = scheduleCriterion;
-        this.ScheduleWrapper = scheduleWrapper;
+        this.scheduleWrapper = scheduleWrapper;
         this.localDate = localDate;
     }
 
