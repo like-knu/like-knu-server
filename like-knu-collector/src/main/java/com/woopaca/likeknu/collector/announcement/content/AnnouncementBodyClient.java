@@ -1,6 +1,6 @@
 package com.woopaca.likeknu.collector.announcement.content;
 
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -18,7 +18,6 @@ import java.util.regex.Pattern;
  * 공지 원문을 열어 본문을 읽는다. DB에 저장된 주소라도 학교 홈페이지가 아니면 연결하지 않는다.
  */
 @Component
-@RequiredArgsConstructor
 public class AnnouncementBodyClient {
 
     private static final String SCHOOL_DOMAIN = ".kongju.ac.kr";
@@ -28,6 +27,12 @@ public class AnnouncementBodyClient {
 
     private final RestClient restClient;
     private final AnnouncementBodyParser parser;
+
+    public AnnouncementBodyClient(@Qualifier("announcementBodyRestClient") RestClient restClient,
+                                  AnnouncementBodyParser parser) {
+        this.restClient = restClient;
+        this.parser = parser;
+    }
 
     /**
      * @return 본문. 학교 홈페이지가 아니거나 본문을 찾지 못하면 비어 있다.

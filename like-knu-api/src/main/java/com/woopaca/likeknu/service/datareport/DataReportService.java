@@ -124,6 +124,9 @@ public class DataReportService {
 
     private DataReportTarget findTarget(String deviceId, DataReportRequest request) {
         if (request.targetId() == null) {
+            if (request.targetType() == DataReportTargetType.CHAT_ANSWER) {
+                throw new BusinessException("제보할 정보를 찾을 수 없어요.");
+            }
             return null;
         }
         return targetFinders.stream()

@@ -147,6 +147,8 @@ class DataReportServiceTest {
 
         assertRejected(new DataReportRequest(DataReportTargetType.CHAT_ANSWER, "6", null, null,
                 DataReportReason.INAPPROPRIATE, ""), "제보할 정보를 찾을 수 없어요");
+        assertRejected(new DataReportRequest(DataReportTargetType.CHAT_ANSWER, null, null, Campus.CHEONAN,
+                DataReportReason.WRONG_INFO, "답변 번호 없는 제보"), "제보할 정보를 찾을 수 없어요");
         when(deviceRepository.existsById("other-device")).thenReturn(true);
         assertThatThrownBy(() -> dataReportService.report("other-device", new DataReportRequest(
                 DataReportTargetType.CHAT_ANSWER, "7", null, null, DataReportReason.INAPPROPRIATE, "")))
