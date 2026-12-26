@@ -5,6 +5,7 @@ import com.woopaca.likeknu.entity.LoungeReport;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -39,6 +40,16 @@ public interface LoungeReportRepository extends JpaRepository<LoungeReport, Long
             ORDER BY MAX(r.id) DESC
             """)
     Slice<Target> findHandledTargets(Pageable pageable);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            DELETE FROM LoungeReport r
+            WHERE (r.targetType = com.woopaca.likeknu.LoungeReportTargetType.POST
+                   AND NOT EXISTS (SELECT p.id FROM LoungePost p WHERE p.id = r.targetId))
+               OR (r.targetType = com.woopaca.likeknu.LoungeReportTargetType.REPLY
+                   AND NOT EXISTS (SELECT y.id FROM LoungeReply y WHERE y.id = r.targetId))
+            """)
+    int deleteWithoutTarget();
 
     interface Target {
 

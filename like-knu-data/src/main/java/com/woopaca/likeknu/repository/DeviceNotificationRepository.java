@@ -74,4 +74,13 @@ public interface DeviceNotificationRepository extends JpaRepository<DeviceNotifi
             )
             """)
     void deleteAllByTarget(@Param("type") NotificationType type, @Param("targetIds") Collection<String> targetIds);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            DELETE FROM DeviceNotification dn
+            WHERE dn.notification.id IN (
+                SELECT n.id FROM Notification n WHERE n.type = :type AND n.notificationDate < :before
+            )
+            """)
+    void deleteByTypeAndDateBefore(@Param("type") NotificationType type, @Param("before") LocalDateTime before);
 }

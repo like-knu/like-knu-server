@@ -18,4 +18,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Stri
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM Notification n WHERE n.type = :type AND n.targetId IN :targetIds")
     void deleteAllByTarget(@Param("type") NotificationType type, @Param("targetIds") Collection<String> targetIds);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM Notification n WHERE n.type = :type AND n.notificationDate < :before")
+    int deleteByTypeAndDateBefore(@Param("type") NotificationType type, @Param("before") LocalDateTime before);
 }

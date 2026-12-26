@@ -1,4 +1,4 @@
--- 챗봇 대화. 마지막 사용 후 30일이 지나면 삭제한다.
+-- 챗봇 대화. 마지막 사용 후 90일이 지나면 삭제한다.
 CREATE TABLE IF NOT EXISTS chat_conversation
 (
     id           BIGINT      NOT NULL AUTO_INCREMENT,

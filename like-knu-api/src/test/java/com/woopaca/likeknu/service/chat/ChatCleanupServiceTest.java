@@ -26,11 +26,11 @@ class ChatCleanupServiceTest {
     @Autowired
     private TestEntityManager entityManager;
 
-    @DisplayName("30일이 지난 메시지와 대화를 지우고, 사용량은 기기만 지운다")
+    @DisplayName("90일이 지난 메시지와 대화를 지우고, 사용량은 기기만 지운다")
     @Test
     void should_deleteExpired() {
-        LocalDateTime recent = LocalDateTime.now().minusDays(29);
-        LocalDateTime expired = LocalDateTime.now().minusDays(31);
+        LocalDateTime recent = LocalDateTime.now().minusDays(89);
+        LocalDateTime expired = LocalDateTime.now().minusDays(91);
         Device device = entityManager.persist(Device.builder().id("device").campus(Campus.CHEONAN)
                 .registeredAt(expired).build());
         ChatConversation expiredConversation = entityManager.persist(new ChatConversation(device, expired));

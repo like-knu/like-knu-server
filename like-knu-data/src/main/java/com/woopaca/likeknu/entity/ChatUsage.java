@@ -31,7 +31,7 @@ public class ChatUsage {
     @Column(name = "message_id", nullable = false, unique = true)
     private Long messageId;
 
-    /** 30일이 지나면 비운다. */
+    /** 90일이 지나면 비운다. */
     @Column(name = "device_id", length = 36)
     private String deviceId;
 

@@ -12,14 +12,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
 /**
- * 30일이 지난 질문과 답변을 지운다. 비용 기록은 어느 기기의 것인지 알 수 없게 하고 남긴다.
+ * 90일이 지난 질문과 답변을 지운다. 비용 기록은 어느 기기의 것인지 알 수 없게 하고 남긴다.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChatCleanupService {
 
-    private static final int RETENTION_DAYS = 30;
+    private static final int RETENTION_DAYS = 90;
 
     private final ChatMessageRepository messageRepository;
     private final ChatConversationRepository conversationRepository;
@@ -33,7 +33,7 @@ public class ChatCleanupService {
         int messages = messageRepository.deleteByCreatedAtBefore(before);
         int conversations = conversationRepository.deleteByLastUsedAtBefore(before);
         int usages = usageRepository.clearDeviceIds(before);
-        log.info("[ChatCleanupService] 30일 지난 기록 정리. 메시지: {}, 대화: {}, 사용량의 기기: {}",
+        log.info("[ChatCleanupService] 90일 지난 기록 정리. 메시지: {}, 대화: {}, 사용량의 기기: {}",
                 messages, conversations, usages);
     }
 }
