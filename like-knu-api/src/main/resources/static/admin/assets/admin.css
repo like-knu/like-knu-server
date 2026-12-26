@@ -107,9 +107,17 @@ a.card:hover { background: var(--press); }
 .card > strong, .card > .meta { display: block; }
 .card.line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
 .tiles .card { margin: 0; color: var(--sub); font-size: 14px; }
 .tiles b { display: block; color: var(--text); font-size: 26px; line-height: 1.3; }
+
+.message.estimate { margin: 10px 0 0; }
+.table { margin-bottom: 0; padding-block: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 9px 0 9px 8px; text-align: right; font-weight: 400; white-space: nowrap; }
+th:first-child { padding-left: 0; text-align: left; }
+thead th { color: var(--sub); font-size: 13px; }
+tbody tr { border-top: 1px solid var(--line); }
 
 .tabs { display: flex; gap: 20px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .tabs a { display: flex; align-items: center; gap: 6px; margin-bottom: -1px; padding: 8px 0 10px; border-bottom: 2px solid transparent; color: var(--sub); font-weight: 600; text-decoration: none; }
@@ -129,6 +137,10 @@ a.card:hover { background: var(--press); }
 .meta { margin-top: 2px; color: var(--sub); font-size: 13px; }
 .reason { margin-top: 10px; font-size: 14px; }
 .reason + .content { margin-top: 4px; }
+.label { margin-top: 14px; color: var(--sub); font-size: 13px; font-weight: 600; }
+.opinion { font-weight: 600; }
+.sources { margin: 2px 0 0; padding-left: 18px; font-size: 14px; }
+.summary { margin-bottom: 20px; }
 .top { margin-bottom: 12px; }
 .empty { padding: 40px 0; color: var(--sub); text-align: center; }
 

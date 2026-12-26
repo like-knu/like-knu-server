@@ -4,9 +4,11 @@ import com.woopaca.likeknu.entity.LoungeReply;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -28,4 +30,11 @@ public interface LoungeReplyRepository extends JpaRepository<LoungeReply, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM LoungeReply r WHERE r.id = :id")
     Optional<LoungeReply> findByIdForUpdate(@Param("id") Long id);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            DELETE FROM LoungeReply e
+            WHERE e.postId IN (SELECT p.id FROM LoungePost p WHERE p.createdAt < :before)
+            """)
+    int deleteByPostCreatedAtBefore(@Param("before") LocalDateTime before);
 }

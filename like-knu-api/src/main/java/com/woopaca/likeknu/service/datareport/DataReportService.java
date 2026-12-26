@@ -12,6 +12,7 @@ import com.woopaca.likeknu.external.slack.SlackClient;
 import com.woopaca.likeknu.external.slack.SlackText;
 import com.woopaca.likeknu.repository.DataReportRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
+import com.woopaca.likeknu.service.chat.PersonalInfoMasker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +29,7 @@ public class DataReportService {
     private static final int MAX_DETAIL_LENGTH = 100;
     private static final int DAILY_LIMIT = 10;
     private static final String MESSAGE_TEMPLATE = """
-            📝 *%s 정보 제보가 들어왔어요.*
+            📝 *%s 들어왔어요.*
 
             ● 대상: %s
             ● 유형: %s
@@ -57,7 +58,7 @@ public class DataReportService {
             throw new BusinessException(String.format("제보는 하루에 %d번까지 할 수 있어요.", DAILY_LIMIT));
         }
 
-        DataReportTarget target = findTarget(request);
+        DataReportTarget target = findTarget(deviceId, request);
         Campus campus = target == null ? request.campus() : target.campus();
         if (campus == null) {
             throw new BusinessException("캠퍼스를 선택해 주세요.");
@@ -76,11 +77,13 @@ public class DataReportService {
 
         slackClient.sendMessageAsync(String.format(
                 MESSAGE_TEMPLATE,
-                request.targetType().getDescription(),
+                request.targetType() == DataReportTargetType.CHAT_ANSWER
+                        ? "챗봇 답변 의견이" : request.targetType().getDescription() + " 정보 제보가",
                 describeTarget(request.targetType(), campus, target, detail),
-                request.reason().getDescription(),
+                request.reason().describe(request.targetType()),
                 content == null ? "-" : SlackText.escape(content),
-                adminLinks.feedback()
+                request.targetType() == DataReportTargetType.CHAT_ANSWER
+                        ? adminLinks.chatFeedback() : adminLinks.feedback()
         ), SlackChannels.REPORT);
     }
 
@@ -102,7 +105,12 @@ public class DataReportService {
         if (stripped.length() > MAX_CONTENT_LENGTH) {
             throw new BusinessException(String.format("최대 %d자까지 입력할 수 있어요.", MAX_CONTENT_LENGTH));
         }
-        return stripped;
+        if (request.targetType() != DataReportTargetType.CHAT_ANSWER) {
+            return stripped;
+        }
+        // 질문에 적은 개인정보를 가리므로 평가에 옮겨 적은 것도 가린다. 가린 표시가 원래보다 길 수 있다.
+        String masked = PersonalInfoMasker.mask(stripped);
+        return masked.substring(0, Math.min(masked.length(), MAX_CONTENT_LENGTH));
     }
 
     private String validateDetail(String detail) {
@@ -115,14 +123,17 @@ public class DataReportService {
         return detail.strip();
     }
 
-    private DataReportTarget findTarget(DataReportRequest request) {
+    private DataReportTarget findTarget(String deviceId, DataReportRequest request) {
         if (request.targetId() == null) {
+            if (request.targetType() == DataReportTargetType.CHAT_ANSWER) {
+                throw new BusinessException("제보할 정보를 찾을 수 없어요.");
+            }
             return null;
         }
         return targetFinders.stream()
                 .filter(finder -> finder.targetType() == request.targetType())
                 .findAny()
-                .flatMap(finder -> finder.find(request.targetId()))
+                .flatMap(finder -> finder.find(deviceId, request.targetId()))
                 .orElseThrow(() -> new BusinessException("제보할 정보를 찾을 수 없어요."));
     }
 }

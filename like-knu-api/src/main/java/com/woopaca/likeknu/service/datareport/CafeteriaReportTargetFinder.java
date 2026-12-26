@@ -19,7 +19,7 @@ public class CafeteriaReportTargetFinder implements DataReportTargetFinder {
     }
 
     @Override
-    public Optional<DataReportTarget> find(String targetId) {
+    public Optional<DataReportTarget> find(String deviceId, String targetId) {
         return cafeteriaRepository.findById(targetId)
                 .map(cafeteria -> new DataReportTarget(cafeteria.getCampus(), cafeteria.getCafeteriaName()));
     }

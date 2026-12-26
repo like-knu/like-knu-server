@@ -8,6 +8,7 @@
     <a class="card" href="/admin/reports">라운지 신고 <b th:text="${counts.lounge()}"></b></a>
     <a class="card" href="/admin/reports?type=nickname">닉네임 신고 <b th:text="${counts.nickname()}"></b></a>
     <a class="card" href="/admin/feedback">정보 제보 <b th:text="${counts.dataReport()}"></b></a>
+    <a class="card" href="/admin/feedback?type=chat">챗봇 답변 <b th:text="${counts.chatReport()}"></b></a>
     <a class="card" href="/admin/feedback?type=suggestion">건의 <b th:text="${counts.suggestion()}"></b></a>
   </div>
   <h2>노출 중인 배너</h2>
