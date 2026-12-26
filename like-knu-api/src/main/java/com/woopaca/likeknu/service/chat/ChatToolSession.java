@@ -18,15 +18,17 @@ class ChatToolSession {
 
     private final Campus campus;
     private final Long departmentId;
+    private final String question;
     private final ChatAnswer answer;
     private final List<String> announcementIds = new ArrayList<>();
 
     /**
      * @param departmentId 학생이 고른 학과. 고르지 않았으면 null
      */
-    ChatToolSession(Campus campus, Long departmentId, ChatAnswer answer) {
+    ChatToolSession(Campus campus, Long departmentId, String question, ChatAnswer answer) {
         this.campus = campus;
         this.departmentId = departmentId;
+        this.question = question;
         this.answer = answer;
     }
 
@@ -46,6 +48,10 @@ class ChatToolSession {
         return departmentId;
     }
 
+    String question() {
+        return question;
+    }
+
     /** 진행 상태 문구를 앱에 알린다. */
     void showStatus(String message) {
         answer.showStatus(message);
@@ -56,13 +62,16 @@ class ChatToolSession {
         answer.addSource(source);
     }
 
+    /** 다른 조회에 딸려 온 공지를 출처로 남긴다. 검색에서 찾은 공지를 밀어내지 않는다. */
+    void addNoticeSource(ChatSource source) {
+        answer.addNoticeSource(source);
+    }
+
     /**
-     * 검색에서 찾은 공지를 출처 후보로 남긴다. 다시 검색하면 바뀌고, 본문을 읽은 공지가 있으면 쓰지 않는다.
-     *
-     * @param onlyMentioned 답변에서 말한 공지만 출처로 쓸지 여부. 끝난 공지가 섞여 있을 때 true
+     * 검색에서 찾은 공지를 출처 후보로 남긴다. 답변에서 말한 것만 쓰고, 본문을 읽은 공지가 있으면 쓰지 않는다.
      */
-    void suggestSources(List<ChatSource> sources, boolean onlyMentioned) {
-        answer.suggestSources(sources, onlyMentioned);
+    void suggestSources(List<ChatSource> sources) {
+        answer.suggestSources(sources);
     }
 
     /** 학교가 지운 공지는 출처로 쓰지 않는다. */

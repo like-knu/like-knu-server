@@ -9,7 +9,6 @@ import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,9 +28,10 @@ class ChatAnswer {
     private final ChatUsageMeter meter;
     private final StringBuilder content = new StringBuilder();
     private final Set<ChatSource> sources = new LinkedHashSet<>();
-    private List<ChatSource> suggestedSources = List.of();
+    /** 셔틀 운행 종료 공지처럼 다른 조회에 딸려 온 공지 */
+    private final Set<ChatSource> noticeSources = new LinkedHashSet<>();
+    private final Set<ChatSource> suggestedSources = new LinkedHashSet<>();
     private final Set<String> deletedAnnouncementIds = new HashSet<>();
-    private boolean onlyMentioned;
     private FinishReasonCategory finishReason = FinishReasonCategory.UNSPECIFIED;
     private boolean closed;
 
@@ -78,9 +78,12 @@ class ChatAnswer {
         sources.add(source);
     }
 
-    synchronized void suggestSources(List<ChatSource> suggested, boolean onlyMentioned) {
-        suggestedSources = List.copyOf(suggested);
-        this.onlyMentioned = onlyMentioned;
+    synchronized void addNoticeSource(ChatSource source) {
+        noticeSources.add(source);
+    }
+
+    synchronized void suggestSources(List<ChatSource> suggested) {
+        suggestedSources.addAll(suggested);
     }
 
     synchronized void excludeDeleted(String announcementId) {
@@ -122,20 +125,20 @@ class ChatAnswer {
     }
 
     private List<ChatSource> usedSources() {
-        List<ChatSource> used = new ArrayList<>(sources);
+        Set<ChatSource> used = new LinkedHashSet<>(sources);
         if (used.stream().noneMatch(source -> source.type() == ChatSource.Type.ANNOUNCEMENT)) {
             used.addAll(pickSuggested());
         }
+        used.addAll(noticeSources);
         return List.copyOf(used);
     }
 
-    /** 답변에서 말한 공지를 고른다. 하나도 없으면 가장 잘 맞는 공지로 대신한다. */
+    /** 검색한 공지 중 답변에서 말한 것만 고른다. 없다고 답했을 때 관련 없는 공지를 보여 주지 않게 한다. */
     private List<ChatSource> pickSuggested() {
         List<ChatSource> existing = suggestedSources.stream()
                 .filter(source -> !deletedAnnouncementIds.contains(source.id()))
                 .toList();
-        List<ChatSource> mentioned = new MentionedSourceFinder(existing).find(content.toString());
-        return (mentioned.isEmpty() && !onlyMentioned ? existing : mentioned)
+        return new MentionedSourceFinder(existing).find(content.toString())
                 .stream()
                 .limit(MAX_SUGGESTED_SOURCES)
                 .toList();

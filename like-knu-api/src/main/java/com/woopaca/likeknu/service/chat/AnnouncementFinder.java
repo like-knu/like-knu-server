@@ -28,8 +28,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * 챗봇용 공지 검색. 띄어쓰기를 무시하고, 모든 단어가 맞는 공지가 없으면 일부만 맞는 공지를 찾는다.
@@ -70,12 +73,20 @@ class AnnouncementFinder {
             Map.entry("계절학기", List.of("계절학기", "계절수업")),
             Map.entry("계절수업", List.of("계절수업", "계절학기")));
 
+    private static final String FESTIVAL = "축제";
+    private static final String UNIVERSITY_FESTIVAL = "대동제";
+    /** "축제"와 함께 써도 학교 축제를 뜻하는 말. "생활관 축제"처럼 다른 말이 있으면 대동제를 찾지 않는다. */
+    private static final Pattern UNIVERSITY_FESTIVAL_WORD = Pattern.compile(
+            "우리|(우리)?학교|교내|대학교?|(국립)?공주대(학교)?|\\d+(년도?|학년도)?|올해|이번|행사|일정|날짜|기간|언제|라인업");
+    private static final Set<String> SEASONS = Set.of("봄", "가을");
+
     private final AnnouncementRepository announcementRepository;
     private final DepartmentRepository departmentRepository;
 
     /** 쉼표로 나눈 주제는 따로 찾아 번갈아 고른다. 공지가 많은 주제가 다른 주제를 밀어내지 않게 한다. */
     Found find(String keyword, Scope scope) {
         List<Found> topics = Arrays.stream(keyword == null ? new String[0] : keyword.split(","))
+                .flatMap(AnnouncementFinder::withUniversityFestival)
                 .map(topic -> toWords(topic, scope.since() != null))
                 .filter(words -> !words.isEmpty())
                 .distinct()
@@ -118,10 +129,32 @@ class AnnouncementFinder {
                 .map(AnnouncementFinder::titleContains)
                 .reduce(scoped, Specification::and);
         List<Announcement> found = findLatest(allWords, scope.limit());
+        List<Announcement> recent = findRecentByCoreWords(words, found, scoped, scope);
+        if (!recent.isEmpty()) {
+            return new Found(Stream.concat(recent.stream(), found.stream()).limit(scope.limit()).toList(), true);
+        }
         if (!found.isEmpty() || words.size() < 2) {
             return new Found(found, false);
         }
         return new Found(findPartial(words, scoped, scope.limit()), true);
+    }
+
+    /** "교직 신청"으로 지난 공지만 나올 때, 제목에 "선발"로 적힌 올해 공지를 놓치지 않게 "신청" 같은 말을 빼고 찾는다. */
+    private List<Announcement> findRecentByCoreWords(List<List<String>> words, List<Announcement> found,
+                                                     Specification<Announcement> scoped, Scope scope) {
+        LocalDate oldest = LocalDate.now().minusDays(ChatTools.OLD_DAYS);
+        List<List<String>> coreWords = words.stream()
+                .filter(word -> word.stream().noneMatch(IGNORED_ONGOING_WORDS::contains))
+                .toList();
+        if (found.isEmpty() || coreWords.isEmpty() || coreWords.size() == words.size()
+                || found.stream().anyMatch(item -> !item.getAnnouncementDate().isBefore(oldest))) {
+            return List.of();
+        }
+        Specification<Announcement> recent = scoped.and((announcement, query, builder) ->
+                builder.greaterThanOrEqualTo(announcement.get("announcementDate"), oldest));
+        return findLatest(coreWords.stream()
+                .map(AnnouncementFinder::titleContains)
+                .reduce(recent, Specification::and), scope.limit() - 1);
     }
 
     /** "컴퓨터공학"이나 "컴퓨터공학부"처럼 정확하지 않은 이름으로도 찾는다. 여러 학과와 맞으면 모두 돌려준다. */
@@ -138,6 +171,20 @@ class AnnouncementFinder {
         return stem.isEmpty() ? List.of() : departments.stream()
                 .filter(department -> withoutSpaces(department.getName()).contains(stem))
                 .toList();
+    }
+
+    /** 질문에 정식 이름이 그대로 적힌 학과를 찾는다. "관광경영학과"를 "경영학과"로 보지 않게 더 긴 이름을 고른다. */
+    Optional<Department> findMentionedDepartment(String question) {
+        String text = withoutSpaces(question);
+        List<Department> mentioned = departmentRepository.findAllByOrderByDisplayOrderAscIdAsc()
+                .stream()
+                .filter(department -> text.contains(withoutSpaces(department.getName())))
+                .toList();
+        List<Department> longest = mentioned.stream()
+                .filter(department -> mentioned.stream().noneMatch(other -> !other.equals(department)
+                        && withoutSpaces(other.getName()).contains(withoutSpaces(department.getName()))))
+                .toList();
+        return longest.size() == 1 ? Optional.of(longest.get(0)) : Optional.empty();
     }
 
     private List<Announcement> findPartial(List<List<String>> words, Specification<Announcement> scoped, int limit) {
@@ -158,6 +205,21 @@ class AnnouncementFinder {
 
     private List<Announcement> findLatest(Specification<Announcement> condition, int limit) {
         return announcementRepository.findBy(condition, query -> query.sortBy(LATEST).limit(limit).all());
+    }
+
+    /** 다른 지역의 축제 소식이 많아 비슷한 말로 묶으면 대동제가 밀려난다. 학교 축제를 물으면 대동제를 따로 찾는다. */
+    private static Stream<String> withUniversityFestival(String topic) {
+        if (!topic.contains(FESTIVAL)) {
+            return Stream.of(topic);
+        }
+        List<String> others = Arrays.stream(topic.replace(FESTIVAL, " ").strip().split("\\s+"))
+                .filter(word -> !word.isEmpty() && !IGNORED_WORDS.contains(word))
+                .filter(word -> !UNIVERSITY_FESTIVAL_WORD.matcher(word).matches())
+                .toList();
+        if (!SEASONS.containsAll(others)) {
+            return Stream.of(topic);
+        }
+        return Stream.of(UNIVERSITY_FESTIVAL, String.join(" ", others) + " " + FESTIVAL);
     }
 
     private List<List<String>> toWords(String keyword, boolean isOngoing) {
@@ -196,12 +258,12 @@ class AnnouncementFinder {
                 conditions.add(builder.not(isResult(announcement.get("announcementTitle"), builder)));
             }
             if (scope.onlyDepartment()) {
-                conditions.add(builder.equal(department, scope.departmentId()));
+                conditions.add(department.in(scope.departmentIds()));
                 return builder.and(conditions);
             }
-            conditions.add(scope.departmentId() == null
+            conditions.add(scope.departmentIds().isEmpty()
                     ? builder.isNull(department)
-                    : builder.or(builder.isNull(department), builder.equal(department, scope.departmentId())));
+                    : builder.or(builder.isNull(department), department.in(scope.departmentIds())));
             if (scope.campus() != Campus.ALL) {
                 conditions.add(announcement.get("campus").in(scope.campus(), Campus.ALL));
             }
@@ -246,11 +308,11 @@ class AnnouncementFinder {
      * 찾을 범위
      *
      * @param category 게시판. 전체에서 찾으면 null
-     * @param departmentId 함께 찾을 학과. 다른 학과의 공지는 찾지 않는다. 고른 학과가 없으면 null
-     * @param onlyDepartment 이 학과의 공지만 찾는지 여부
+     * @param departmentIds 함께 찾을 학과. 다른 학과의 공지는 찾지 않는다. 없으면 빈 목록
+     * @param onlyDepartment 이 학과들의 공지만 찾는지 여부
      * @param since 진행 중인 것을 찾을 때, 이날부터 올라온 공지만 찾고 결과 발표는 뺀다. 모두 찾으면 null
      */
-    record Scope(Campus campus, Category category, Long departmentId, boolean onlyDepartment, LocalDate since) {
+    record Scope(Campus campus, Category category, List<Long> departmentIds, boolean onlyDepartment, LocalDate since) {
 
         int limit() {
             return since == null ? MAX_RESULTS : MAX_ONGOING_RESULTS;

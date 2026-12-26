@@ -2,6 +2,7 @@ package com.woopaca.likeknu.service.chat;
 
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.Category;
+import com.woopaca.likeknu.ShuttleType;
 import com.woopaca.likeknu.controller.dto.menu.CafeteriaMealListResponse;
 import com.woopaca.likeknu.controller.dto.menu.MealListResponse;
 import com.woopaca.likeknu.controller.dto.schedule.ScheduleDto;
@@ -22,6 +23,8 @@ import com.woopaca.likeknu.service.ScheduleService;
 import com.woopaca.likeknu.service.chat.AnnouncementFinder.Found;
 import com.woopaca.likeknu.service.chat.AnnouncementFinder.Scope;
 import com.woopaca.likeknu.service.chat.ChatSource.Type;
+import com.woopaca.likeknu.service.chat.ShuttleOperationFinder.Operation;
+import com.woopaca.likeknu.service.chat.ShuttleOperationFinder.OperationNotice;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
@@ -35,6 +38,7 @@ import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -45,13 +49,17 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * AI가 부르는 조회 도구. 모두 읽기 전용이다.
@@ -68,9 +76,31 @@ public class ChatTools {
             + "다른 공지를 골라 read_announcement로 읽는다. 신청, 변경, 환불 안내에도 전체 일정이 적혀 있다.";
     /** 접수 기간이 긴 공모전도 대부분 들어오는 기간 */
     private static final int ONGOING_DAYS = 90;
-    private static final int OLD_DAYS = 180;
+    static final int OLD_DAYS = 180;
+    /** 학생이 쓰는 말과 학사일정에 적힌 말이 다른 경우 */
+    private static final Map<String, String> SCHEDULE_WORDS = Map.ofEntries(
+            Map.entry("등록금", "등록"),
+            Map.entry("등록금납부", "등록"),
+            Map.entry("졸업", "학위수여식"),
+            Map.entry("졸업식", "학위수여식"),
+            Map.entry("시험", "고사"),
+            Map.entry("중간시험", "중간고사"),
+            Map.entry("기말시험", "기말고사"),
+            Map.entry("휴학", "복학"),
+            Map.entry("수강정정", "수강신청 변경"),
+            Map.entry("수강취소", "수강포기"),
+            Map.entry("수강철회", "수강포기"),
+            Map.entry("방학", "종강"),
+            Map.entry("여름방학", "1학기 종강"),
+            Map.entry("겨울방학", "2학기 종강"));
+    /** 바꾼 말로 찾을 때 일정 이름에 없어도 되는 말 */
+    private static final Set<String> IGNORED_SCHEDULE_WORDS = Set.of("날짜", "일정", "기간", "일자", "일시", "언제", "납부");
+    /** 다른 학과를 말하면서 학생 자신의 학과를 묻는 말 */
+    private static final Pattern OWN_DEPARTMENT = Pattern.compile("(우리|저희|내|제)\\s*(학과|학부|과(?![가-힣]*목|제|정))");
+    private static final Pattern FRACTION = Pattern.compile("(\\d{1,3})\\s*분의\\s*(\\d{1,3})");
     private static final Duration PERIOD_TIME_LIMIT = Duration.ofSeconds(10);
     private static final Duration DELETED_TIME_LIMIT = Duration.ofSeconds(3);
+    private static final Duration OPERATION_TIME_LIMIT = Duration.ofSeconds(3);
     private static final List<String> PERIOD_UNKNOWN = List.of(AnnouncementPeriod.UNKNOWN);
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -80,6 +110,7 @@ public class ChatTools {
     private final ScheduleService scheduleService;
     private final AnnouncementFinder announcementFinder;
     private final AnnouncementContentReader contentReader;
+    private final ShuttleOperationFinder shuttleOperationFinder;
     private final AnnouncementRepository announcementRepository;
     private final DepartmentRepository departmentRepository;
     private final TransactionTemplate transaction;
@@ -87,6 +118,7 @@ public class ChatTools {
     public ChatTools(CafeteriaRepository cafeteriaRepository, ShuttleRepository shuttleRepository,
                      MenuService menuService, ScheduleService scheduleService,
                      AnnouncementFinder announcementFinder, AnnouncementContentReader contentReader,
+                     ShuttleOperationFinder shuttleOperationFinder,
                      AnnouncementRepository announcementRepository,
                      DepartmentRepository departmentRepository,
                      PlatformTransactionManager transactionManager) {
@@ -96,6 +128,7 @@ public class ChatTools {
         this.scheduleService = scheduleService;
         this.announcementFinder = announcementFinder;
         this.contentReader = contentReader;
+        this.shuttleOperationFinder = shuttleOperationFinder;
         this.announcementRepository = announcementRepository;
         this.departmentRepository = departmentRepository;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -103,7 +136,7 @@ public class ChatTools {
     }
 
     @Tool(name = "get_meals", description = """
-            교내 식당의 식단과 운영 시간을 조회한다. 오늘부터 7일 안의 식단만 있다. \
+            교내 식당의 식단과 운영 시간을 조회한다. 오늘을 포함해 7일치(오늘부터 6일 뒤까지) 식단만 있다. \
             여러 날을 물으면 date에 첫날, days에 일수를 넣어 한 번에 조회한다.""")
     public Object getMeals(
             @ToolParam(required = false, description = "캠퍼스. 비우면 학생이 설정한 캠퍼스") Campus campus,
@@ -113,10 +146,11 @@ public class ChatTools {
     ) {
         return query(context, "식단을 찾고 있어요", session -> {
             LocalDate today = LocalDate.now();
-            LocalDate start = StringUtils.hasText(date) ? LocalDate.parse(date.strip()) : today;
+            LocalDate start = StringUtils.hasText(date) ? correctYear(LocalDate.parse(date.strip()), today) : today;
             LocalDate end = start.plusDays(days == null ? 0 : Math.max(1, Math.min(days, MEAL_DAYS)) - 1L);
-            if (end.isBefore(today) || start.isAfter(today.plusDays(MEAL_DAYS - 1))) {
-                return new Notice("앱에는 오늘(" + today + ")부터 7일 안의 식단만 있다.");
+            LocalDate lastDate = today.plusDays(MEAL_DAYS - 1);
+            if (end.isBefore(today) || start.isAfter(lastDate)) {
+                return new Notice("물어본 날짜는 " + formatDate(start) + "이다. 앱에는 오늘 " + formatDate(today) + "부터 " + formatDate(lastDate) + "까지의 식단만 있다.");
             }
 
             List<Campus> campuses = resolveCampuses(campus, session);
@@ -127,26 +161,48 @@ public class ChatTools {
                     .map(cafeteria -> toCafeteriaMeals(cafeteria, start, end))
                     .toList();
             campuses.forEach(target -> session.addSource(ChatSource.of(Type.MEAL, target.getName() + " 식단", target)));
-            return cafeterias;
+            return new Meals(describeMealRange(start, end, lastDate), cafeterias);
         });
     }
 
     @Tool(name = "get_shuttles", description = """
-            학교 셔틀버스의 노선, 운행 요일, 전체 시간표와 다음 출발 시각을 조회한다. 시내버스 정보는 없다.""")
+            학교 셔틀버스(순환버스, 무료등교버스)의 노선, 전체 시간표, 다음 출발 시각과 운행 종료 여부를 조회한다. \
+            시내버스 정보는 없다.""")
     public Object getShuttles(
             @ToolParam(required = false, description = "캠퍼스. 비우면 학생이 설정한 캠퍼스") Campus campus,
             ToolContext context
     ) {
-        return query(context, "셔틀버스 시간을 찾고 있어요", session -> {
+        // 운행 공지의 원문을 기다리는 동안 DB 연결을 잡지 않도록 시간표를 찾을 때만 트랜잭션을 연다.
+        return run(context, "셔틀버스 시간을 찾고 있어요", session -> {
             List<Campus> campuses = resolveCampuses(campus, session);
-            Set<Shuttle> shuttles = new LinkedHashSet<>();
-            campuses.forEach(target -> shuttles.addAll(shuttleRepository.findByCampusesContains(target)));
+            List<ShuttleRoute> routes = transaction.execute(ignored -> campuses.stream()
+                    .flatMap(target -> shuttleRepository.findByCampusesContains(target).stream())
+                    .distinct()
+                    .sorted(Comparator.comparing(Shuttle::getSequence))
+                    .map(this::toRoute)
+                    .toList());
+            Map<String, Operation> operations = routes.stream()
+                    .map(ShuttleRoute::type)
+                    .distinct()
+                    .map(type -> shuttleOperationFinder.find(type, OPERATION_TIME_LIMIT))
+                    .collect(Collectors.toMap(Operation::bus, Function.identity(), (a, b) -> a, LinkedHashMap::new));
             campuses.forEach(target -> session.addSource(ChatSource.of(Type.SHUTTLE, target.getName() + " 셔틀버스", target)));
+            operations.values()
+                    .stream()
+                    .map(Operation::endAnnouncement)
+                    .filter(Objects::nonNull)
+                    .forEach(announcement -> session.addNoticeSource(ChatSource.announcement(announcement)));
             return new Shuttles(
-                    "공휴일과 방학 운행 여부는 앱에 없다. 답변에 공휴일과 방학에는 다를 수 있다고 안내한다.",
-                    shuttles.stream()
-                            .sorted(Comparator.comparing(Shuttle::getSequence))
-                            .map(this::toRoute)
+                    "routes는 학기 중 시간표다. 답하기 전에 같은 bus의 operations를 확인한다. "
+                            + "운행하지 않는 날의 시각은 학기 중 시간표라고 밝히고, 그날 운행한다고 말하지 않는다. "
+                            + "'안내 예정'인 시기는 공지가 올라오는 때이므로 그때 운행을 다시 시작한다고 말하지 않는다. "
+                            + "문의처는 같은 bus의 notices에 적힌 것만 말한다. "
+                            + "공휴일 운행 여부는 앱에 없으므로 공휴일에는 다를 수 있다고 안내한다.",
+                    operations.values().stream()
+                            .map(operation -> new ShuttleOperation(operation.bus(), operation.status(), operation.notices()))
+                            .toList(),
+                    routes.stream()
+                            .map(route -> route.during(operations.get(route.bus())))
                             .toList());
         });
     }
@@ -193,19 +249,36 @@ public class ChatTools {
             if (StringUtils.hasText(departmentName)) {
                 List<Department> departments = announcementFinder.findDepartments(departmentName);
                 if (departments.size() == 1) {
-                    return searchDepartment(keyword, departments.get(0), since, session);
+                    return OWN_DEPARTMENT.matcher(session.question()).find()
+                            ? searchDepartments(keyword, departments.get(0), since, session)
+                            : searchDepartment(keyword, departments.get(0), since, session);
                 }
                 return departments.isEmpty()
                         ? new Notice("앱에 이 이름의 학과가 없다. 정확한 학과 이름을 물어본다.")
                         : new Notice("이름이 비슷한 학과가 여럿이다. 어느 학과인지 물어본다: " + String.join(", ",
                         departments.stream().map(Department::getName).toList()));
             }
+            // AI가 학과 이름을 빠뜨리면 학과 공지를 놓치므로, 질문에 학과 이름이 있으면 그 학과의 공지도 찾는다.
+            Optional<Department> mentioned = announcementFinder.findMentionedDepartment(session.question());
+            if (mentioned.isPresent() && category == Category.DEPARTMENT) {
+                return searchDepartments(keyword, mentioned.get(), since, session);
+            }
+            List<Long> selected = session.departmentId() == null ? List.of() : List.of(session.departmentId());
+            if (mentioned.isPresent() && (category == null || category == Category.STUDENT_NEWS)) {
+                // 다른 학과를 말해도 내 학과의 공지를 묻는 것일 수 있다. 어느 학과의 공지인지는 결과의 board로 구분한다.
+                List<Long> departments = Stream.concat(Stream.of(mentioned.get().getId()),
+                        category == null ? selected.stream() : Stream.empty()).distinct().toList();
+                Object result = search(keyword, new Scope(target, null, departments, false, since), session);
+                return departments.size() == 1 ? result : withSelectedDepartment(result,
+                        departmentRepository.findById(session.departmentId()).orElseThrow());
+            }
             if (category != Category.DEPARTMENT) {
-                return search(keyword, new Scope(target, category, session.departmentId(), false, since), session);
+                return search(keyword, new Scope(target, category, selected, false, since), session);
             }
             if (session.departmentId() == null) {
                 session.addSource(ChatSource.of(Type.DEPARTMENT_SELECT, "학과 선택", null));
-                return new Notice("학생이 앱에서 학과를 고르지 않았다. 학과를 고르거나 학과 이름을 알려 달라고 안내한다.");
+                return new Notice("학생이 앱에서 학과를 고르지 않았다. 질문에 학과 이름이 있으면 그 이름을 departmentName에 넣어 "
+                        + "다시 찾는다. 없으면 학과를 고르거나 학과 이름을 알려 달라고 안내한다.");
             }
             return searchDepartment(keyword, departmentRepository.findById(session.departmentId()).orElseThrow(),
                     since, session);
@@ -241,14 +314,46 @@ public class ChatTools {
         });
     }
 
+    /** 질문에 나온 학과와 학생이 고른 학과를 함께 찾는다. */
+    private Object searchDepartments(String keyword, Department mentioned, LocalDate since, ChatToolSession session) {
+        Department selected = session.departmentId() == null || session.departmentId().equals(mentioned.getId())
+                ? null : departmentRepository.findById(session.departmentId()).orElse(null);
+        if (selected == null || !isCollected(selected)) {
+            return searchDepartment(keyword, mentioned, since, session);
+        }
+        if (isCollected(mentioned)) {
+            return withSelectedDepartment(search(keyword, new Scope(Campus.ALL, null,
+                    List.of(mentioned.getId(), selected.getId()), true, since), session), selected);
+        }
+        Notice uncollected = (Notice) searchDepartment(keyword, mentioned, since, session);
+        return searchDepartment(keyword, selected, since, session) instanceof AnnouncementSearch found
+                ? new AnnouncementSearch(uncollected.notice() + " 아래는 학생이 고른 " + selected.getName() + " 공지다."
+                + (found.notice() == null ? "" : " " + found.notice()), found.announcements(), found.deleted())
+                : uncollected;
+    }
+
+    /** AI는 학생이 고른 학과를 모르므로, 여러 학과의 공지가 섞이면 어느 것이 학생의 학과인지 알린다. */
+    private Object withSelectedDepartment(Object result, Department selected) {
+        if (!(result instanceof AnnouncementSearch found)) {
+            return result;
+        }
+        String notice = "학생이 고른 학과는 " + selected.getName() + "다. '우리 과'는 이 학과를 뜻하며, 어느 학과의 공지인지는 board에 있다.";
+        return new AnnouncementSearch(found.notice() == null ? notice : notice + " " + found.notice(),
+                found.announcements(), found.deleted());
+    }
+
+    private boolean isCollected(Department department) {
+        return department.isCollecting() && department.getLastCollectedAt() != null;
+    }
+
     private Object searchDepartment(String keyword, Department department, LocalDate since,
                                     ChatToolSession session) {
-        if (!department.isCollecting() || department.getLastCollectedAt() == null) {
+        if (!isCollected(department)) {
             session.addSource(ChatSource.departmentHomepage(department));
             return new Notice(department.getName() + " 공지는 앱에 아직 없다. 공지가 없다는 뜻이 아니다. "
                     + "답변 아래의 학과 홈페이지에서 확인하라고 안내한다.");
         }
-        return search(keyword, new Scope(Campus.ALL, null, department.getId(), true, since), session);
+        return search(keyword, new Scope(Campus.ALL, null, List.of(department.getId()), true, since), session);
     }
 
     private Object search(String keyword, Scope scope, ChatToolSession session) {
@@ -256,7 +361,7 @@ public class ChatTools {
         session.suggestSources(found.announcements()
                 .stream()
                 .map(ChatSource::announcement)
-                .toList(), scope.since() != null);
+                .toList());
         // 물어본 공지가 지워졌는데 작년 공지만 나오면 올해는 없었던 것처럼 답하므로, 찾은 것보다 최신인 것도 알린다.
         List<Announcement> deleted = announcementFinder.findDeleted(keyword, scope)
                 .stream()
@@ -292,7 +397,8 @@ public class ChatTools {
         }
         LocalDate oldest = LocalDate.now().minusDays(OLD_DAYS);
         if (found.announcements().stream().allMatch(item -> item.getAnnouncementDate().isBefore(oldest))) {
-            notices.add("모두 " + OLD_DAYS + "일이 넘은 지난 공지다. 현재 정보처럼 답하지 말고, 최근 공지는 없다고 먼저 밝힌다.");
+            notices.add("이 검색어로 찾은 것은 모두 " + OLD_DAYS + "일이 넘은 지난 공지다. 검색어에 '신청', '기간', '안내'가 있으면 "
+                    + "빼고 한 번 더 찾는다. 그래도 지난 공지뿐이면 현재 정보처럼 답하지 말고, 최근 공지를 찾지 못했다고 먼저 밝힌다.");
         }
         return notices.isEmpty() ? null : String.join(" ", notices);
     }
@@ -404,9 +510,28 @@ public class ChatTools {
             notices.add("본문에 날짜와 요일이 맞지 않는 곳이 있다: " + String.join(", ", mismatches)
                     + ". 이 날짜를 말할 때는 적힌 대로 전하고, 공지의 날짜와 요일이 서로 맞지 않으니 문의처에 확인하라고 알린다.");
         }
+        String text = addPercents(content.getContent());
+        if (!Objects.equals(text, content.getContent())) {
+            notices.add("본문의 비율 옆 '(약 83%)' 같은 값은 앱이 계산해 붙였다. 비율은 모두 전체보다 적은 금액이다.");
+        }
         return new AnnouncementDetail(announcement.getAnnouncementTitle(),
                 formatDate(announcement.getAnnouncementDate()),
-                notices.isEmpty() ? null : String.join(" ", notices), content.getContent(), attachments, IF_NOT_FOUND);
+                notices.isEmpty() ? null : String.join(" ", notices), text, attachments, IF_NOT_FOUND);
+    }
+
+    /** AI가 "6분의 5"를 1보다 큰 값으로 잘못 읽는 일이 있어 비율 바로 옆에 계산한 값을 붙인다. */
+    private static String addPercents(String content) {
+        return content == null ? null : FRACTION.matcher(content).replaceAll(match -> {
+            int whole = Integer.parseInt(match.group(1));
+            int part = Integer.parseInt(match.group(2));
+            return whole > part ? match.group() + "(약 " + Math.round(100.0 * part / whole) + "%)" : match.group();
+        });
+    }
+
+    /** 연말에 "1월 1일"을 올해 날짜로 넣는 일이 있어, 1년 뒤가 조회할 수 있는 날이면 그 날짜로 본다. */
+    static LocalDate correctYear(LocalDate date, LocalDate today) {
+        LocalDate nextYear = date.plusYears(1);
+        return !nextYear.isBefore(today) && nextYear.isBefore(today.plusDays(MEAL_DAYS)) ? nextYear : date;
     }
 
     private Object query(ToolContext context, String status, Query query) {
@@ -437,6 +562,15 @@ public class ChatTools {
         return List.of(campus);
     }
 
+    /** 여러 날을 물었을 때 조회할 수 없는 날을 메뉴가 없는 날처럼 답하지 않게 한다. */
+    private String describeMealRange(LocalDate start, LocalDate end, LocalDate lastDate) {
+        if (end.isBefore(lastDate) || start.equals(end)) {
+            return null;
+        }
+        return "식단은 " + formatDate(lastDate) + "까지만 조회된다. 학생이 물은 기간에 그 뒤의 날이 있으면 "
+                + "그 날짜는 확인하지 못했다고 답변에 적는다.";
+    }
+
     private CafeteriaMeals toCafeteriaMeals(Cafeteria cafeteria, LocalDate start, LocalDate end) {
         List<DayMeals> days = menuService.getCafeteriaMealsV2(cafeteria.getId())
                 .stream()
@@ -465,30 +599,58 @@ public class ChatTools {
                 .sorted(Comparator.comparing(ShuttleBus::getDepartureTime))
                 .map(this::toTimetable)
                 .toList();
-        return new ShuttleRoute(shuttle.getOrigin() + " → " + shuttle.getDestination(),
+        return new ShuttleRoute(shuttle.getShuttleType(), ShuttleOperationFinder.nameOf(shuttle.getShuttleType()),
+                shuttle.getOrigin() + " → " + shuttle.getDestination(),
                 formatDays(shuttle.getOperatingDays()), findNextDeparture(shuttle), shuttle.getNote(), buses);
     }
 
-    private String findNextDeparture(Shuttle shuttle) {
-        if (shuttle.getShuttleBuses().isEmpty() || shuttle.getOperatingDays().isEmpty()) {
-            return null;
-        }
-        var next = shuttle.getNextDepartureDateTime();
-        return formatDate(next.toLocalDate()) + " " + next.format(TIME_FORMAT);
+    private LocalDateTime findNextDeparture(Shuttle shuttle) {
+        return shuttle.getShuttleBuses().isEmpty() || shuttle.getOperatingDays().isEmpty()
+                ? null : shuttle.getNextDepartureDateTime();
     }
 
     private String toTimetable(ShuttleBus bus) {
-        List<String> stops = bus.getShuttleTimes()
+        List<ShuttleTime> times = bus.getShuttleTimes()
                 .stream()
                 .sorted(Comparator.comparing(ShuttleTime::getArrivalTime, Comparator.<LocalTime>naturalOrder())
                         .thenComparing(ShuttleTime::getSequence))
-                .map(time -> time.getArrivalTime().format(TIME_FORMAT) + " " + time.getArrivalStop())
                 .toList();
-        return bus.getBusName() + ": " + String.join(" → ", stops);
+        // 중간 정류장의 도착 시각을 종점 도착 시각과 헷갈리지 않도록 정류장마다 출발과 도착을 적는다.
+        return bus.getBusName() + ": " + IntStream.range(0, times.size())
+                .mapToObj(i -> times.get(i).getArrivalStop() + " " + times.get(i).getArrivalTime().format(TIME_FORMAT)
+                        + (i == 0 ? " 출발" : " 도착"))
+                .collect(Collectors.joining(" → "));
+    }
+
+    /** "졸업 유예"를 학위수여식으로 답하지 않도록, 바꾼 말은 나머지 단어까지 모두 맞는 일정에만 쓴다. */
+    private Object searchByKeyword(String asked) {
+        String keyword = Arrays.stream(asked.split("\\s+"))
+                .map(word -> SCHEDULE_WORDS.getOrDefault(word, word))
+                .collect(Collectors.joining(" "));
+        if (keyword.equals(asked)) {
+            return searchByScheduleWord(asked);
+        }
+        List<String> words = Arrays.stream(keyword.split("\\s+"))
+                .filter(word -> !IGNORED_SCHEDULE_WORDS.contains(word))
+                .toList();
+        ScheduleSearchResponse found = scheduleService.searchSchedules(words.get(0), LocalDate.now());
+        List<ScheduleDto> upcoming = filterByWords(found.upcoming(), words);
+        List<ScheduleDto> past = filterByWords(found.past(), words);
+        if (upcoming.isEmpty() && past.isEmpty()) {
+            return searchByScheduleWord(asked);
+        }
+        return toScheduleSearch("학사일정에는 '" + asked + "' 대신 '" + String.join(" ", words)
+                + "'(으)로 적혀 있어 이 말로 찾았다. 이 일정으로 답한다.", upcoming, past);
+    }
+
+    private List<ScheduleDto> filterByWords(List<ScheduleDto> schedules, List<String> words) {
+        return schedules.stream()
+                .filter(schedule -> words.stream().allMatch(schedule.contents()::contains))
+                .toList();
     }
 
     /** "수강신청 기간"처럼 일정 이름과 띄어쓰기나 표현이 다르면 단어로 나눠 다시 찾는다. */
-    private Object searchByKeyword(String keyword) {
+    private Object searchByScheduleWord(String keyword) {
         LocalDate today = LocalDate.now();
         ScheduleSearchResponse found = scheduleService.searchSchedules(keyword, today);
         if (!isEmpty(found)) {
@@ -593,6 +755,9 @@ public class ChatTools {
     record Notice(String notice) {
     }
 
+    record Meals(String notice, List<CafeteriaMeals> cafeterias) {
+    }
+
     record CafeteriaMeals(String campus, String cafeteria, List<DayMeals> days) {
     }
 
@@ -602,10 +767,26 @@ public class ChatTools {
     record MealItem(String meal, String hours, String menu) {
     }
 
-    record Shuttles(String notice, List<ShuttleRoute> routes) {
+    record Shuttles(String notice, List<ShuttleOperation> operations, List<ShuttleTimetable> routes) {
     }
 
-    record ShuttleRoute(String route, String days, String nextDeparture, String note, List<String> timetable) {
+    record ShuttleOperation(String bus, String status, List<OperationNotice> notices) {
+    }
+
+    record ShuttleTimetable(String bus, String route, String days, String nextDeparture, String note,
+                            List<String> timetable) {
+    }
+
+    private record ShuttleRoute(ShuttleType type, String bus, String route, String days, LocalDateTime nextDeparture,
+                                String note, List<String> timetable) {
+
+        /** 시간표로 계산한 다음 출발 시각은 방학을 모르므로, 운행하지 않는 날이면 뺀다. */
+        ShuttleTimetable during(Operation operation) {
+            boolean canDepart = nextDeparture != null && operation.canDepart(nextDeparture.toLocalDate());
+            return new ShuttleTimetable(bus, route, days, canDepart
+                    ? formatDate(nextDeparture.toLocalDate()) + " " + nextDeparture.format(TIME_FORMAT) : null,
+                    note, timetable);
+        }
     }
 
     record ScheduleSearch(String notice, List<ScheduleItem> upcoming, List<ScheduleItem> past) {
