@@ -5,25 +5,61 @@
   <div class="tabs">
     <a href="/admin/feedback" th:aria-current="${type == 'data'} ? 'true'"><span>정보 제보</span>
       <b class="count" th:if="${counts.dataReport() > 0}" th:text="${counts.dataReport()}"></b></a>
+    <a href="/admin/feedback?type=chat" th:aria-current="${type == 'chat'} ? 'true'"><span>챗봇 답변</span>
+      <b class="count" th:if="${counts.chatReport() > 0}" th:text="${counts.chatReport()}"></b></a>
     <a href="/admin/feedback?type=suggestion" th:aria-current="${type == 'suggestion'} ? 'true'"><span>건의</span>
       <b class="count" th:if="${counts.suggestion() > 0}" th:text="${counts.suggestion()}"></b></a>
   </div>
+  <th:block th:if="${type == 'chat'}">
+    <h2>최근 30일 평가</h2>
+    <div class="tiles summary">
+      <div class="card">답변 <b th:text="${summary.answers()}"></b></div>
+      <div class="card">도움이 됐어요 <b th:text="${summary.good()}"></b></div>
+      <div class="card">아쉬워요 <b th:text="${summary.bad()}"></b></div>
+      <div class="card">만족 비율 <b th:text="${summary.goodPercent() == null ? '-' : summary.goodPercent() + '%'}"></b></div>
+    </div>
+  </th:block>
   <div th:replace="~{admin/parts :: handledFilter('/admin/feedback')}"></div>
   <p th:replace="~{admin/parts :: empty}"></p>
 
-  <article class="card" th:each="item : ${items}">
+  <!--/* 챗봇이면 item은 제보와 답변을 함께 담고 있다. */-->
+  <article class="card" th:each="item : ${items}" th:with="entry=${type == 'chat' ? item.report() : item}">
     <th:block th:if="${type == 'data'}">
       <div class="badges">
-        <span class="badge" th:text="${item.targetType.description}"></span>
-        <span class="badge" th:text="${item.campus.name}"></span>
+        <span class="badge" th:text="${entry.targetType.description}"></span>
+        <span class="badge" th:text="${entry.campus.name}"></span>
       </div>
-      <p class="content"><strong th:text="${item.targetName ?: item.targetType.missingDescription}"></strong></p>
-      <p class="meta" th:if="${item.targetDetail}" th:text="${item.targetDetail}"></p>
-      <p class="reason" th:text="${item.reason.description}"></p>
+      <p class="content"><strong th:text="${entry.targetName ?: entry.targetType.missingDescription}"></strong></p>
+      <p class="meta" th:if="${entry.targetDetail}" th:text="${entry.targetDetail}"></p>
+      <p class="reason" th:text="${entry.reason.describe(entry.targetType)}"></p>
     </th:block>
-    <p class="content" th:if="${item.content}" th:text="${item.content}"></p>
-    <p class="meta" th:text="${#temporals.format(item.createdAt, 'yyyy년 M월 d일 HH:mm')}"></p>
-    <form class="actions" method="post" th:action="@{/admin/feedback/{type}/{id}(type=${type},id=${item.id})}">
+    <th:block th:if="${type == 'chat'}">
+      <div class="badges">
+        <span class="badge off" th:text="${entry.reason.describe(entry.targetType)}"></span>
+        <span class="badge" th:text="${entry.campus.name}"></span>
+      </div>
+      <p class="content opinion" th:if="${entry.content}" th:text="${entry.content}"></p>
+      <th:block th:if="${item.answer() != null}">
+        <p class="label">질문</p>
+        <p class="content" th:text="${item.answer().question()}"></p>
+        <p class="label">답변</p>
+        <p class="content" th:text="${item.answer().answer()}"></p>
+        <th:block th:unless="${item.answer().sources().isEmpty()}">
+          <p class="label">출처</p>
+          <ul class="sources">
+            <li th:each="source : ${item.answer().sources()}">
+              <a th:if="${source.url()}" th:href="${source.url()}" target="_blank" rel="noreferrer" th:text="${source.title()}"></a>
+              <span th:unless="${source.url()}" th:text="${source.title()}"></span>
+            </li>
+          </ul>
+        </th:block>
+        <p class="reason meta" th:text="${#temporals.format(item.answer().createdAt(), 'yyyy년 M월 d일 HH:mm') + '에 답변'}"></p>
+      </th:block>
+      <p class="context" th:if="${item.answer() == null}">보관 기간이 지나 질문과 답변을 볼 수 없어요.</p>
+    </th:block>
+    <p class="content" th:if="${type != 'chat' and entry.content != null}" th:text="${entry.content}"></p>
+    <p class="meta" th:text="${#temporals.format(entry.createdAt, 'yyyy년 M월 d일 HH:mm') + (type == 'chat' ? '에 평가' : '')}"></p>
+    <form class="actions" method="post" th:action="@{/admin/feedback/{type}/{id}(type=${type},id=${entry.id})}">
       <input type="hidden" name="handled" th:value="${!handled}">
       <button th:text="${handled ? '처리 전으로 되돌리기' : '완료로 표시'}"></button>
     </form>

@@ -28,7 +28,6 @@ import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.savedrequest.SavedRequest;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
-import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.filter.RelativeRedirectFilter;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -62,17 +61,18 @@ public class SecurityConfiguration {
         return http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(LOGIN_PATH, "/admin/assets/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/privacy").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .formLogin(formLogin -> formLogin.loginPage(LOGIN_PATH)
                         .successHandler((request, response, authentication) -> {
-                            loginGuard.reset(clientOf(request));
+                            loginGuard.reset(ClientAddress.of(request));
                             SavedRequest savedRequest = requestCache.getRequest(request, response);
                             requestCache.removeRequest(request, response);
                             response.sendRedirect(savedRequest == null ? "/admin" : toPath(savedRequest));
                         })
                         .failureHandler((request, response, exception) -> {
-                            loginGuard.recordFailure(clientOf(request));
+                            loginGuard.recordFailure(ClientAddress.of(request));
                             response.sendRedirect(LOGIN_PATH + "?error");
                         }))
                 .rememberMe(rememberMe -> rememberMe
@@ -119,15 +119,6 @@ public class SecurityConfiguration {
         return new BCryptPasswordEncoder();
     }
 
-    /** nginx가 맨 뒤에 붙인 주소가 실제로 접속한 곳이다. 앞의 값은 보낸 사람이 꾸며 쓸 수 있다. */
-    private static String clientOf(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (!StringUtils.hasText(forwardedFor)) {
-            return request.getRemoteAddr();
-        }
-        return forwardedFor.substring(forwardedFor.lastIndexOf(',') + 1).strip();
-    }
-
     private static String toPath(SavedRequest savedRequest) {
         var uri = UriComponentsBuilder.fromUriString(savedRequest.getRedirectUrl())
                 .replaceQueryParam("continue")
@@ -148,7 +139,7 @@ public class SecurityConfiguration {
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws ServletException, IOException {
-            if (loginMatcher.matches(request) && loginGuard.isLocked(clientOf(request))) {
+            if (loginMatcher.matches(request) && loginGuard.isLocked(ClientAddress.of(request))) {
                 response.sendRedirect(LOGIN_PATH + "?locked");
                 return;
             }

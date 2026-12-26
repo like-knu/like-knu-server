@@ -4,8 +4,11 @@ import com.woopaca.likeknu.entity.TrayStackingNicknameReport;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface TrayStackingNicknameReportRepository extends JpaRepository<TrayStackingNicknameReport, Long> {
@@ -41,4 +44,8 @@ public interface TrayStackingNicknameReportRepository extends JpaRepository<Tray
             ORDER BY MAX(r.id) DESC
             """)
     Slice<Long> findHandledLatestIds(Pageable pageable);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM TrayStackingNicknameReport e WHERE e.createdAt < :before")
+    int deleteByCreatedAtBefore(@Param("before") LocalDateTime before);
 }

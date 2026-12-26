@@ -10,6 +10,7 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.io.HttpClientConnectionManager;
 import org.apache.hc.core5.util.Timeout;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
@@ -23,6 +24,9 @@ import java.util.concurrent.TimeUnit;
 
 @Configuration
 public class RestClientConfiguration {
+
+    /** 학교 홈페이지에 한꺼번에 여는 연결 수. 기본값 5개로는 질문이 몰릴 때 모자란다. */
+    static final int ANNOUNCEMENT_BODY_CONNECTIONS = 10;
 
     @Bean
     public WebClient webClient(WebClient.Builder webClientBuilder) {
@@ -39,11 +43,24 @@ public class RestClientConfiguration {
 
     @Bean
     public HttpComponentsClientHttpRequestFactory requestFactory() {
+        return createRequestFactory(PoolingHttpClientConnectionManagerBuilder.create());
+    }
+
+    /** 챗봇이 공지 원문을 기다리는 동안에도 수집이 멈추지 않도록 연결을 나눈다. */
+    @Bean(defaultCandidate = false)
+    public HttpComponentsClientHttpRequestFactory announcementBodyRequestFactory() {
+        return createRequestFactory(PoolingHttpClientConnectionManagerBuilder.create()
+                .setMaxConnPerRoute(ANNOUNCEMENT_BODY_CONNECTIONS));
+    }
+
+    private HttpComponentsClientHttpRequestFactory createRequestFactory(
+            PoolingHttpClientConnectionManagerBuilder connectionManagerBuilder
+    ) {
         ConnectionConfig connectionConfig = ConnectionConfig.custom()
                 .setConnectTimeout(Timeout.ofSeconds(5))
                 .build();
 
-        HttpClientConnectionManager connectionManager = PoolingHttpClientConnectionManagerBuilder.create()
+        HttpClientConnectionManager connectionManager = connectionManagerBuilder
                 .setDefaultConnectionConfig(connectionConfig)
                 .build();
 
@@ -64,6 +81,15 @@ public class RestClientConfiguration {
     @Bean
     public RestClient restClient(
             RestClient.Builder restClientBuilder, HttpComponentsClientHttpRequestFactory requestFactory
+    ) {
+        return restClientBuilder.requestFactory(requestFactory)
+                .build();
+    }
+
+    @Bean(defaultCandidate = false)
+    public RestClient announcementBodyRestClient(
+            RestClient.Builder restClientBuilder,
+            @Qualifier("announcementBodyRequestFactory") HttpComponentsClientHttpRequestFactory requestFactory
     ) {
         return restClientBuilder.requestFactory(requestFactory)
                 .build();

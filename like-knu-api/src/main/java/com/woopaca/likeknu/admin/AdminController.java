@@ -3,6 +3,9 @@ package com.woopaca.likeknu.admin;
 import com.woopaca.likeknu.LoungeReportTargetType;
 import com.woopaca.likeknu.admin.AdminBannerService.BannerForm;
 import com.woopaca.likeknu.exception.BusinessException;
+import com.woopaca.likeknu.service.chat.ChatRollout;
+import com.woopaca.likeknu.service.chat.ChatService;
+import com.woopaca.likeknu.service.chat.ChatUsageReport;
 import com.woopaca.likeknu.service.traystacking.TrayStackingNicknameService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +36,9 @@ public class AdminController {
     private final AdminBannerService bannerService;
     private final AdminVersionService versionService;
     private final TrayStackingNicknameService nicknameService;
+    private final ChatService chatService;
+    private final ChatRollout chatRollout;
+    private final ChatUsageReport chatUsageReport;
 
     /** 메뉴와 홈에 보여줄, 처리하지 않은 개수 */
     @ModelAttribute
@@ -40,7 +46,8 @@ public class AdminController {
         if (request.getMethod().equals("GET")) {
             model.addAttribute("counts", new Counts(
                     reportService.countUnhandledLounge(), reportService.countUnhandledNicknames(),
-                    feedbackService.countUnhandledDataReports(), feedbackService.countUnhandledSuggestions()));
+                    feedbackService.countUnhandledDataReports(), feedbackService.countUnhandledChatReports(),
+                    feedbackService.countUnhandledSuggestions()));
         }
     }
 
@@ -97,12 +104,22 @@ public class AdminController {
     public String feedback(@RequestParam(name = "type", defaultValue = "data") String type,
                            @RequestParam(name = "handled", defaultValue = "false") boolean handled,
                            @RequestParam(name = "page", defaultValue = "0") int page, Model model) {
-        boolean isSuggestion = type.equals("suggestion");
-        model.addAttribute("type", isSuggestion ? "suggestion" : "data");
         model.addAttribute("handled", handled);
-        model.addAttribute("items", isSuggestion
-                ? feedbackService.findSuggestions(handled, pageOf(page))
-                : feedbackService.findDataReports(handled, pageOf(page)));
+        switch (type) {
+            case "suggestion" -> {
+                model.addAttribute("type", type);
+                model.addAttribute("items", feedbackService.findSuggestions(handled, pageOf(page)));
+            }
+            case "chat" -> {
+                model.addAttribute("type", type);
+                model.addAttribute("items", feedbackService.findChatReports(handled, pageOf(page)));
+                model.addAttribute("summary", feedbackService.summarizeChatFeedback());
+            }
+            default -> {
+                model.addAttribute("type", "data");
+                model.addAttribute("items", feedbackService.findDataReports(handled, pageOf(page)));
+            }
+        }
         return "admin/feedback";
     }
 
@@ -111,6 +128,13 @@ public class AdminController {
                                    RedirectAttributes redirect) {
         feedbackService.changeDataReportHandled(id, handled);
         return redirectToFeedback("data", handled, redirect);
+    }
+
+    @PostMapping("/feedback/chat/{id}")
+    public String handleChatReport(@PathVariable("id") Long id, @RequestParam("handled") boolean handled,
+                                   RedirectAttributes redirect) {
+        feedbackService.changeDataReportHandled(id, handled);
+        return redirectToFeedback("chat", handled, redirect);
     }
 
     @PostMapping("/feedback/suggestion/{id}")
@@ -207,18 +231,35 @@ public class AdminController {
         return "redirect:/admin/versions";
     }
 
+    @GetMapping("/chat")
+    public String chat(Model model) {
+        model.addAttribute("isRunning", chatService.isRunning());
+        model.addAttribute("percent", chatRollout.getPercent());
+        model.addAttribute("openDevices", chatRollout.countOpenDevices());
+        model.addAttribute("changes", chatRollout.findRecentChanges());
+        model.addAttribute("report", chatUsageReport.create());
+        return "admin/chat";
+    }
+
+    @PostMapping("/chat/percent")
+    public String changeChatPercent(@RequestParam("percent") int percent, RedirectAttributes redirect) {
+        chatRollout.changePercent(percent);
+        redirect.addFlashAttribute("notice", "챗봇 공개 비율을 " + percent + "%로 바꿨어요.");
+        return "redirect:/admin/chat";
+    }
+
     private static Pageable pageOf(int page) {
         return PageRequest.of(Math.max(page, 0), PAGE_SIZE);
     }
 
-    public record Counts(long lounge, long nickname, long dataReport, long suggestion) {
+    public record Counts(long lounge, long nickname, long dataReport, long chatReport, long suggestion) {
 
         public long reports() {
             return lounge + nickname;
         }
 
         public long feedback() {
-            return dataReport + suggestion;
+            return dataReport + chatReport + suggestion;
         }
     }
 }

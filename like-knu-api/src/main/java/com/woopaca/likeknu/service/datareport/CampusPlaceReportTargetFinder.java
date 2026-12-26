@@ -19,7 +19,7 @@ public class CampusPlaceReportTargetFinder implements DataReportTargetFinder {
     }
 
     @Override
-    public Optional<DataReportTarget> find(String targetId) {
+    public Optional<DataReportTarget> find(String deviceId, String targetId) {
         try {
             return campusPlaceRepository.findById(Long.valueOf(targetId))
                     .map(place -> new DataReportTarget(place.getCampus(), place.getName()));

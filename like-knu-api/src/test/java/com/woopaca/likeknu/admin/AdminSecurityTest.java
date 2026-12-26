@@ -1,9 +1,13 @@
 package com.woopaca.likeknu.admin;
 
 import com.woopaca.likeknu.Campus;
+import com.woopaca.likeknu.ChatFeedback;
+import com.woopaca.likeknu.ChatMessageStatus;
 import com.woopaca.likeknu.DataReportReason;
 import com.woopaca.likeknu.DataReportTargetType;
 import com.woopaca.likeknu.LoungeReportTargetType;
+import com.woopaca.likeknu.entity.ChatConversation;
+import com.woopaca.likeknu.entity.ChatMessage;
 import com.woopaca.likeknu.entity.DataReport;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.entity.LoungePost;
@@ -12,6 +16,8 @@ import com.woopaca.likeknu.entity.ReleaseVersion;
 import com.woopaca.likeknu.entity.Suggestion;
 import com.woopaca.likeknu.entity.TrayStackingNicknameReport;
 import com.woopaca.likeknu.external.slack.SlackClient;
+import com.woopaca.likeknu.repository.ChatConversationRepository;
+import com.woopaca.likeknu.repository.ChatMessageRepository;
 import com.woopaca.likeknu.repository.DataReportRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.repository.LoungePostRepository;
@@ -72,6 +78,10 @@ class AdminSecurityTest {
     private TrayStackingNicknameReportRepository nicknameReportRepository;
     @Autowired
     private DataReportRepository dataReportRepository;
+    @Autowired
+    private ChatConversationRepository conversationRepository;
+    @Autowired
+    private ChatMessageRepository messageRepository;
     @Autowired
     private SuggestionRepository suggestionRepository;
     @Autowired
@@ -151,6 +161,17 @@ class AdminSecurityTest {
         dataReportRepository.save(DataReport.builder().targetType(DataReportTargetType.CAFETERIA).campus(Campus.SINGWAN)
                 .deviceId("secret-device").reason(DataReportReason.ETC).content("메뉴가 달라요").build());
         suggestionRepository.save(Suggestion.of(device, "건의해요"));
+        ChatConversation conversation = conversationRepository.save(new ChatConversation(device, now));
+        messageRepository.save(ChatMessage.question(conversation, "앞의 질문", now));
+        messageRepository.save(ChatMessage.pendingAnswer(conversation, now));
+        messageRepository.save(ChatMessage.question(conversation, "편의점 <b>어디</b>야?", now));
+        ChatMessage answer = ChatMessage.pendingAnswer(conversation, now);
+        answer.finish(ChatMessageStatus.COMPLETED, "드림하우스에 있어요",
+                "[{\"type\": \"PLACE\", \"title\": \"신관캠 드림하우스\"}]");
+        answer.evaluate(ChatFeedback.BAD);
+        messageRepository.save(answer);
+        dataReportRepository.save(chatReport(answer.getId().toString(), "한 곳 더 있어요"));
+        dataReportRepository.save(chatReport("999999", "지운 대화"));
         versionRepository.save(new ReleaseVersion("7.0.0", LocalDate.now()));
         versionRepository.save(new ReleaseVersion("7.1.0", LocalDate.now()));
         mockMvc.perform(post("/admin/banners").with(csrf()).param("title", "배너 제목").param("body", "내용")
@@ -161,6 +182,9 @@ class AdminSecurityTest {
                 {"/admin", "배너 제목"}, {"/admin/reports", "&lt;script&gt;alert(1)"},
                 {"/admin/reports?type=nickname", "이상한이름"}, {"/admin/reports?handled=true", "처리한 내역이 없어요"},
                 {"/admin/feedback", "메뉴가 달라요"}, {"/admin/feedback?type=suggestion", "건의해요"},
+                {"/admin/feedback?type=chat", "편의점 &lt;b&gt;어디"}, {"/admin/feedback?type=chat", "신관캠 드림하우스"},
+                {"/admin/feedback?type=chat", "필요한 내용이 빠졌어요"}, {"/admin/feedback?type=chat", "한 곳 더 있어요"},
+                {"/admin/feedback?type=chat", "0%"}, {"/admin/feedback?type=chat", "질문과 답변을 볼 수 없어요"},
                 {"/admin/banners", "배너 제목"}, {"/admin/banners/new", "새 배너"}, {"/admin/versions", "7.1.0"}
         };
         for (String[] page : pages) {
@@ -168,6 +192,16 @@ class AdminSecurityTest {
                     .andExpect(content().string(containsString(page[1])))
                     .andExpect(content().string(not(containsString("secret-device"))));
         }
+        mockMvc.perform(get("/admin/feedback")).andExpect(content().string(not(containsString("한 곳 더 있어요"))));
+        mockMvc.perform(get("/admin/feedback?type=chat")).andExpect(content().string(not(containsString("앞의 질문"))));
+        mockMvc.perform(post("/admin/chat/percent").with(csrf()).param("percent", "7"))
+                .andExpect(redirectedUrl("/admin/chat"));
+        mockMvc.perform(get("/admin/chat")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("<b>7%</b>")))
+                .andExpect(content().string(containsString("지금 비율로 바꾼 뒤")))
+                .andExpect(content().string(containsString("날짜별 사용")));
+        mockMvc.perform(post("/admin/chat/percent").with(csrf()).param("percent", "101"))
+                .andExpect(status().isBadRequest());
         mockMvc.perform(get("/admin/banners/999999")).andExpect(status().isBadRequest())
                 .andExpect(content().string(containsString("배너를 찾을 수 없어요.")));
         mockMvc.perform(post("/admin/versions").with(csrf()).param("version", "1.0.0")
@@ -177,5 +211,10 @@ class AdminSecurityTest {
         mockMvc.perform(post("/admin/reports/lounge/POST/" + post.getId()).with(csrf()).param("action", "HIDE"))
                 .andExpect(redirectedUrl("/admin/reports?type=lounge&handled=false"));
         assertThat(post.isHidden()).isTrue();
+    }
+
+    private static DataReport chatReport(String messageId, String content) {
+        return DataReport.builder().targetType(DataReportTargetType.CHAT_ANSWER).targetId(messageId)
+                .campus(Campus.SINGWAN).deviceId("secret-device").reason(DataReportReason.MISSING).content(content).build();
     }
 }

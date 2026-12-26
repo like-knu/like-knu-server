@@ -11,5 +11,6 @@ public interface DataReportTargetFinder {
 
     DataReportTargetType targetType();
 
-    Optional<DataReportTarget> find(String targetId);
+    /** @param deviceId 제보한 기기. 자기 것만 제보할 수 있는 대상인지 확인할 때 쓴다. */
+    Optional<DataReportTarget> find(String deviceId, String targetId);
 }
