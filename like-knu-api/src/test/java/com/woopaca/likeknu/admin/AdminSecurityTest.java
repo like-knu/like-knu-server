@@ -194,6 +194,12 @@ class AdminSecurityTest {
         }
         mockMvc.perform(get("/admin/feedback")).andExpect(content().string(not(containsString("한 곳 더 있어요"))));
         mockMvc.perform(get("/admin/feedback?type=chat")).andExpect(content().string(not(containsString("앞의 질문"))));
+        mockMvc.perform(post("/admin/chat/percent").with(csrf()).param("percent", "7"))
+                .andExpect(redirectedUrl("/admin/chat"));
+        mockMvc.perform(get("/admin/chat")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("<b>7%</b>")));
+        mockMvc.perform(post("/admin/chat/percent").with(csrf()).param("percent", "101"))
+                .andExpect(status().isBadRequest());
         mockMvc.perform(get("/admin/banners/999999")).andExpect(status().isBadRequest())
                 .andExpect(content().string(containsString("배너를 찾을 수 없어요.")));
         mockMvc.perform(post("/admin/versions").with(csrf()).param("version", "1.0.0")

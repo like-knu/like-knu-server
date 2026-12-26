@@ -19,6 +19,7 @@ import com.woopaca.likeknu.repository.AcademicCalendarRepository;
 import com.woopaca.likeknu.repository.AnnouncementContentRepository;
 import com.woopaca.likeknu.repository.AnnouncementRepository;
 import com.woopaca.likeknu.repository.ChatMessageRepository;
+import com.woopaca.likeknu.repository.ChatOpenPercentRepository;
 import com.woopaca.likeknu.repository.ChatUsageRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.zaxxer.hikari.HikariDataSource;
@@ -118,6 +119,10 @@ class ChatApiTest {
     private ChatService chatService;
     @Autowired
     private ChatBudget budget;
+    @Autowired
+    private ChatRollout rollout;
+    @Autowired
+    private ChatOpenPercentRepository openPercentRepository;
     @MockitoBean
     private AnnouncementBodyClient bodyClient;
     @Autowired
@@ -156,6 +161,7 @@ class ChatApiTest {
         await(() -> slots().availablePermits() == 4);
         calendarRepository.deleteAll();
         usageRepository.deleteAll();
+        openPercentRepository.deleteAll();
     }
 
     @DisplayName("도구로 조회한 뒤 답변을 조각으로 보내고 저장한다")
@@ -439,6 +445,21 @@ class ChatApiTest {
         assertThat(chatService.getStatus(deviceId).latestAnswer()).isNull();
         assertThat(messageRepository.findById(answerId)).get()
                 .extracting(ChatMessage::getContent).isEqualTo("답변");
+    }
+
+    @DisplayName("공개 비율을 바꾸면 바로 입구를 숨기고 질문도 받지 않는다")
+    @Test
+    void should_applyOpenPercentImmediately() throws Exception {
+        model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
+        assertThat(isAvailable()).isTrue();
+
+        rollout.changePercent(0);
+        assertThat(isAvailable()).isFalse();
+        assertThat(status("POST", "/messages", deviceId, "{\"content\": \"질문\"}")).isEqualTo(400);
+        assertThat(model.prompts).isEmpty();
+
+        rollout.changePercent(100);
+        assertThat(isAvailable()).isTrue();
     }
 
     @DisplayName("끝난 내 답변만 평가하고, 다시 불러와도 평가가 남으며, 취소할 수 있다")

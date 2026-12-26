@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('챗봇', 'chat', ~{::section})}">
+<body>
+<section>
+  <p class="message error" th:unless="${isRunning}">지금은 비율과 관계없이 챗봇이 닫혀 있어요. AI 설정이 꺼져 있거나, 비용 상한에 이르렀거나, AI 계정에 문제가 있어요.</p>
+  <form class="card form" th:action="@{/admin/chat/percent}" method="post">
+    <p>지금 기기의 <b th:text="${percent + '%'}"></b>에 챗봇이 열려 있어요. 바꾸면 바로 적용돼요.</p>
+    <p class="meta">비율을 올려도 이미 열린 기기는 계속 열려 있어요. 0%로 바꾸면 학생에게 보이지 않아요.</p>
+    <p class="meta" th:if="${openDevices > 0}" th:text="${'서버에 따로 등록한 기기 ' + openDevices + '대에는 비율과 관계없이 열려 있어요.'}"></p>
+    <label>공개 비율(%)
+      <input type="number" name="percent" min="0" max="100" step="1" required inputmode="numeric" autocomplete="off"
+             th:value="${percent}"></label>
+    <div class="actions">
+      <button class="primary" data-confirm="챗봇 공개 비율을 바꿀까요? 바로 적용돼요.">변경</button>
+    </div>
+  </form>
+  <th:block th:unless="${changes.empty}">
+    <h2>최근 변경</h2>
+    <article class="card" th:each="change : ${changes}">
+      <strong th:text="${change.percent + '%'}"></strong>
+      <span class="meta" th:text="${#temporals.format(change.createdAt, 'yyyy년 M월 d일 HH:mm')}"></span>
+    </article>
+  </th:block>
+</section>
+</body>
+</html>

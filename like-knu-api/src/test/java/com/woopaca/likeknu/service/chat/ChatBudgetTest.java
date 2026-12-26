@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,7 +34,7 @@ class ChatBudgetTest {
     private final ChatUsageRepository usageRepository = mock(ChatUsageRepository.class);
     private final SlackClient slackClient = mock(SlackClient.class);
     private final ChatProperties properties = new ChatProperties(Duration.ofSeconds(60), 10, 20, 2,
-            new BigDecimal("10"), new BigDecimal("1000"), 1);
+            new BigDecimal("10"), new BigDecimal("1000"), 1, 100, Set.of());
     private final ChatBudget budget = new ChatBudget(usageRepository, slackClient, properties);
 
     @DisplayName("하루 상한에 이르면 닫고, 50%, 80%, 100%를 넘을 때 한 번씩만 알린다")

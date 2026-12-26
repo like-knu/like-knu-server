@@ -37,6 +37,7 @@ public class ChatService {
     private final ChatConversationService conversationService;
     private final ChatAssistant assistant;
     private final ChatBudget budget;
+    private final ChatRollout rollout;
     private final ChatIpLimiter ipLimiter;
     private final ChatPrice price;
     private final ChatProperties properties;
@@ -45,10 +46,12 @@ public class ChatService {
     private final Map<Long, ChatAnswer> answers = new ConcurrentHashMap<>();
 
     public ChatService(ChatConversationService conversationService, ObjectProvider<ChatAssistant> assistant,
-                       ChatBudget budget, ChatIpLimiter ipLimiter, ChatPrice price, ChatProperties properties) {
+                       ChatBudget budget, ChatRollout rollout, ChatIpLimiter ipLimiter, ChatPrice price,
+                       ChatProperties properties) {
         this.conversationService = conversationService;
         this.assistant = assistant.getIfAvailable();
         this.budget = budget;
+        this.rollout = rollout;
         this.ipLimiter = ipLimiter;
         this.price = price;
         this.properties = properties;
@@ -56,7 +59,7 @@ public class ChatService {
     }
 
     public Flux<ChatEvent> ask(String deviceId, String ip, String conversationId, String content) {
-        if (!isAvailable()) {
+        if (!isAvailable(deviceId)) {
             throw new BusinessException(UNAVAILABLE_MESSAGE);
         }
         if (ipLimiter.isExceeded(ip) || !slots.tryAcquire()) {
@@ -90,11 +93,16 @@ public class ChatService {
         conversationService.stopInterrupted(messageId);
     }
 
+    /** 공개 비율과 관계없이 지금 답변을 만들 수 있는지 여부 */
+    public boolean isRunning() {
+        return assistant != null && budget.isAvailable();
+    }
+
     public ChatStatusResponse getStatus(String deviceId) {
         if (!StringUtils.hasText(deviceId)) {
-            return new ChatStatusResponse(isAvailable(), properties.dailyQuestions(), null, null, null);
+            return new ChatStatusResponse(isAvailable(deviceId), properties.dailyQuestions(), null, null, null);
         }
-        return new ChatStatusResponse(isAvailable(), properties.dailyQuestions(),
+        return new ChatStatusResponse(isAvailable(deviceId), properties.dailyQuestions(),
                 conversationService.getRemainingQuestions(deviceId),
                 conversationService.getInProgress(deviceId).orElse(null),
                 conversationService.getLatestAnswer(deviceId).orElse(null));
@@ -118,8 +126,8 @@ public class ChatService {
         answers.keySet().forEach(messageId -> cancel(messageId, ChatMessageStatus.FAILED));
     }
 
-    private boolean isAvailable() {
-        return assistant != null && budget.isAvailable();
+    private boolean isAvailable(String deviceId) {
+        return isRunning() && rollout.isOpenTo(deviceId);
     }
 
     private ChatTurn begin(String deviceId, String conversationId, String content) {

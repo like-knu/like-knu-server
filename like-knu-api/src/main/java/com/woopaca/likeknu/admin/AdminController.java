@@ -3,6 +3,8 @@ package com.woopaca.likeknu.admin;
 import com.woopaca.likeknu.LoungeReportTargetType;
 import com.woopaca.likeknu.admin.AdminBannerService.BannerForm;
 import com.woopaca.likeknu.exception.BusinessException;
+import com.woopaca.likeknu.service.chat.ChatRollout;
+import com.woopaca.likeknu.service.chat.ChatService;
 import com.woopaca.likeknu.service.traystacking.TrayStackingNicknameService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,8 @@ public class AdminController {
     private final AdminBannerService bannerService;
     private final AdminVersionService versionService;
     private final TrayStackingNicknameService nicknameService;
+    private final ChatService chatService;
+    private final ChatRollout chatRollout;
 
     /** 메뉴와 홈에 보여줄, 처리하지 않은 개수 */
     @ModelAttribute
@@ -223,6 +227,22 @@ public class AdminController {
         versionService.cancel(id);
         redirect.addFlashAttribute("notice", "등록을 취소했어요.");
         return "redirect:/admin/versions";
+    }
+
+    @GetMapping("/chat")
+    public String chat(Model model) {
+        model.addAttribute("isRunning", chatService.isRunning());
+        model.addAttribute("percent", chatRollout.getPercent());
+        model.addAttribute("openDevices", chatRollout.countOpenDevices());
+        model.addAttribute("changes", chatRollout.findRecentChanges());
+        return "admin/chat";
+    }
+
+    @PostMapping("/chat/percent")
+    public String changeChatPercent(@RequestParam("percent") int percent, RedirectAttributes redirect) {
+        chatRollout.changePercent(percent);
+        redirect.addFlashAttribute("notice", "챗봇 공개 비율을 " + percent + "%로 바꿨어요.");
+        return "redirect:/admin/chat";
     }
 
     private static Pageable pageOf(int page) {
