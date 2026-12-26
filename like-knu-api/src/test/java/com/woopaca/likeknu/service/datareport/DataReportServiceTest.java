@@ -92,7 +92,7 @@ class DataReportServiceTest {
 
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
         verify(slackClient).sendMessageAsync(message.capture(), eq(SlackChannels.REPORT));
-        assertThat(message.getValue()).contains("천안캠 학생회관", "이름, 층, 메뉴 등이 달라요", "&lt;!channel&gt;")
+        assertThat(message.getValue()).contains("정보 제보가 들어왔어요", "천안캠 학생회관", "이름, 층, 메뉴 등이 달라요", "&lt;!channel&gt;")
                 .doesNotContain("<!channel>");
     }
 
@@ -142,7 +142,7 @@ class DataReportServiceTest {
         assertThat(report.getValue().getContent()).isEqualTo("(개인정보 가림)이 아니에요");
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
         verify(slackClient, times(2)).sendMessageAsync(message.capture(), eq(SlackChannels.REPORT));
-        assertThat(message.getValue()).contains("내용이 틀렸어요", "/admin/feedback?type=chat")
+        assertThat(message.getValue()).contains("*챗봇 답변 의견이 들어왔어요.*", "내용이 틀렸어요", "/admin/feedback?type=chat")
                 .doesNotContain("010-0000-0000");
 
         assertRejected(new DataReportRequest(DataReportTargetType.CHAT_ANSWER, "6", null, null,

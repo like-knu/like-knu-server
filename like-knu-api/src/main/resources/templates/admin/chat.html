@@ -2,7 +2,7 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('챗봇', 'chat', ~{::section})}">
 <body>
 <section>
-  <p class="message error" th:unless="${isRunning}">지금은 비율과 관계없이 챗봇이 닫혀 있어요. AI 설정이 꺼져 있거나, 비용 상한에 이르렀거나, AI 계정에 문제가 있어요.</p>
+  <p class="message error" th:unless="${isRunning}">지금은 비율과 관계없이 챗봇이 닫혀 있어요. AI 설정이 꺼져 있거나, 비용 상한에 도달했거나, AI 계정에 문제가 있어요.</p>
   <form class="card form" th:action="@{/admin/chat/percent}" method="post">
     <p>지금 기기의 <b th:text="${percent + '%'}"></b>에 챗봇이 열려 있어요. 바꾸면 바로 적용돼요.</p>
     <p class="meta">비율을 올려도 이미 열린 기기는 계속 열려 있어요. 0%로 바꾸면 학생에게 보이지 않아요.</p>
@@ -22,13 +22,13 @@
       <div class="card">질문 <b th:text="${#numbers.formatInteger(usage.questions(), 1, 'COMMA')}"></b></div>
       <div class="card">답변 실패 <b th:text="${usage.failedPercentText()}"></b>
         <span class="meta" th:text="${usage.failed() + '건'}"></span></div>
-      <a class="card" href="/admin/feedback?type=chat">도움 안 돼요 <b th:text="${period.badAnswers()}"></b></a>
+      <a class="card" href="/admin/feedback?type=chat">아쉬워요 <b th:text="${period.badAnswers()}"></b></a>
       <div class="card">질문당 비용 <b th:text="${usage.costPerQuestionText()}"></b></div>
     </div>
     <p class="message estimate" th:if="${period.fullyOpenDailyCost() != null}"
        th:classappend="${report.isExpectedToExceedBudget()} ? 'error'"
        th:text="${'100%로 열었을 때 예상 비용은 하루 ' + period.fullyOpenDailyCostText() + '예요(가장 많이 쓴 날 기준). '
-         + (report.isExpectedToExceedBudget() ? '하루 상한 $' + report.dailyBudget() + '에 이르러 챗봇이 닫힐 수 있어요.'
+         + (report.isExpectedToExceedBudget() ? '하루 상한 $' + report.dailyBudget() + '에 도달해 챗봇이 닫힐 수 있어요.'
             : '하루 상한은 $' + report.dailyBudget() + '예요.')}"></p>
   </th:block>
   <h2>비용</h2>
@@ -39,12 +39,12 @@
       <b th:text="${report.monthCostText()}"></b>
       <span class="meta" th:text="${'한 달 상한 $' + report.monthlyBudget()}"></span></div>
   </div>
-  <h2>날짜별 사용</h2>
+  <h2>날짜별 사용량</h2>
   <div class="card table">
     <table>
       <thead>
       <tr><th scope="col">날짜</th><th scope="col">질문</th><th scope="col">실패</th><th scope="col">기기</th>
-        <th scope="col" th:text="${report.dailyQuestions() + '회 사용'}"></th><th scope="col">비용</th></tr>
+        <th scope="col">횟수 소진</th><th scope="col">비용</th></tr>
       </thead>
       <tbody>
       <tr th:each="day : ${report.days()}">
@@ -58,7 +58,7 @@
       </tbody>
     </table>
   </div>
-  <p class="meta" th:text="${report.dailyQuestions() + '회 사용은 하루 질문 횟수를 모두 쓴 기기 수예요. 답변을 만드는 중인 질문은 미리 잡아 둔 비용으로 계산해요.'}"></p>
+  <p class="meta" th:text="${'횟수 소진은 하루 질문 ' + report.dailyQuestions() + '회를 모두 쓴 기기 수예요. 답변을 만드는 중인 질문은 예상 비용으로 계산해요.'}"></p>
   <th:block th:unless="${changes.empty}">
     <h2>최근 변경</h2>
     <article class="card" th:each="change : ${changes}">

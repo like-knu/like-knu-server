@@ -29,7 +29,7 @@ public class DataReportService {
     private static final int MAX_DETAIL_LENGTH = 100;
     private static final int DAILY_LIMIT = 10;
     private static final String MESSAGE_TEMPLATE = """
-            📝 *%s 정보 제보가 들어왔어요.*
+            📝 *%s 들어왔어요.*
 
             ● 대상: %s
             ● 유형: %s
@@ -77,7 +77,8 @@ public class DataReportService {
 
         slackClient.sendMessageAsync(String.format(
                 MESSAGE_TEMPLATE,
-                request.targetType().getDescription(),
+                request.targetType() == DataReportTargetType.CHAT_ANSWER
+                        ? "챗봇 답변 의견이" : request.targetType().getDescription() + " 정보 제보가",
                 describeTarget(request.targetType(), campus, target, detail),
                 request.reason().describe(request.targetType()),
                 content == null ? "-" : SlackText.escape(content),
