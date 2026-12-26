@@ -3,6 +3,7 @@ package com.woopaca.likeknu.config;
 import com.anthropic.models.messages.OutputConfig;
 import com.woopaca.likeknu.service.chat.ChatAssistant;
 import com.woopaca.likeknu.service.chat.ChatAssistantFactory;
+import com.woopaca.likeknu.service.chat.ChatCampusTools;
 import com.woopaca.likeknu.service.chat.ChatTools;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.model.ChatModel;
@@ -23,6 +24,7 @@ public class ChatConfiguration {
     @Bean
     public ChatAssistant chatAssistant(
             ChatModel chatModel, ToolCallingManager toolCallingManager, ChatTools chatTools,
+            ChatCampusTools campusTools,
             @Value("classpath:prompts/chat-system.txt") Resource systemPrompt,
             @Value("${spring.ai.tools.limits.max-total-tool-calls}") int maxToolCalls
     ) {
@@ -31,6 +33,6 @@ public class ChatConfiguration {
                 .thinkingAdaptive()
                 .effort(OutputConfig.Effort.LOW);
         return ChatAssistantFactory.create(
-                chatModel, options, toolCallingManager, chatTools, systemPrompt, maxToolCalls);
+                chatModel, options, toolCallingManager, chatTools, campusTools, systemPrompt, maxToolCalls);
     }
 }

@@ -1,6 +1,7 @@
 package com.woopaca.likeknu.service.chat;
 
 import com.woopaca.likeknu.Campus;
+import com.woopaca.likeknu.service.chat.NamedSourceFinder.NamedSource;
 import org.springframework.ai.chat.model.ToolContext;
 
 import java.util.ArrayList;
@@ -72,6 +73,11 @@ class ChatToolSession {
      */
     void suggestSources(List<ChatSource> sources) {
         answer.suggestSources(sources);
+    }
+
+    /** 찾은 장소, 학교 사이트, 동아리를 출처 후보로 남긴다. 답변에서 이름을 말한 것만 쓴다. 찾지 못했으면 빈 목록을 남긴다. */
+    void suggestNamedSources(List<NamedSource> sources) {
+        answer.suggestNamedSources(sources);
     }
 
     /** 학교가 지운 공지는 출처로 쓰지 않는다. */

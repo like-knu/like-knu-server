@@ -1,6 +1,7 @@
 package com.woopaca.likeknu.service.chat;
 
 import com.woopaca.likeknu.ChatMessageStatus;
+import com.woopaca.likeknu.service.chat.NamedSourceFinder.NamedSource;
 import org.springframework.ai.chat.metadata.FinishReasonCategory;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.util.StringUtils;
@@ -31,6 +32,9 @@ class ChatAnswer {
     /** 셔틀 운행 종료 공지처럼 다른 조회에 딸려 온 공지 */
     private final Set<ChatSource> noticeSources = new LinkedHashSet<>();
     private final Set<ChatSource> suggestedSources = new LinkedHashSet<>();
+    private final Set<NamedSource> namedSources = new LinkedHashSet<>();
+    /** 마지막 조회에서 하나만 찾은 장소나 동아리. 여럿이거나 없으면 null이다. */
+    private ChatSource lastOnlySource;
     private final Set<String> deletedAnnouncementIds = new HashSet<>();
     private FinishReasonCategory finishReason = FinishReasonCategory.UNSPECIFIED;
     private boolean closed;
@@ -86,6 +90,11 @@ class ChatAnswer {
         suggestedSources.addAll(suggested);
     }
 
+    synchronized void suggestNamedSources(List<NamedSource> suggested) {
+        namedSources.addAll(suggested);
+        lastOnlySource = suggested.size() == 1 ? suggested.get(0).source() : null;
+    }
+
     synchronized void excludeDeleted(String announcementId) {
         deletedAnnouncementIds.add(announcementId);
     }
@@ -129,6 +138,7 @@ class ChatAnswer {
         if (used.stream().noneMatch(source -> source.type() == ChatSource.Type.ANNOUNCEMENT)) {
             used.addAll(pickSuggested());
         }
+        used.addAll(pickNamed());
         used.addAll(noticeSources);
         return List.copyOf(used);
     }
@@ -142,6 +152,15 @@ class ChatAnswer {
                 .stream()
                 .limit(MAX_SUGGESTED_SOURCES)
                 .toList();
+    }
+
+    /** 답변에서 이름을 말한 것만 고른다. 말한 이름이 없으면 이름을 줄여 말했을 수 있어 마지막에 찾은 하나를 고른다. */
+    private List<ChatSource> pickNamed() {
+        List<ChatSource> named = new NamedSourceFinder(namedSources).find(content.toString());
+        if (named.isEmpty() && lastOnlySource != null) {
+            return List.of(lastOnlySource);
+        }
+        return named.stream().limit(MAX_SUGGESTED_SOURCES).toList();
     }
 
     private void appendText(String text) {

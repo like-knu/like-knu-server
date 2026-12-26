@@ -539,7 +539,7 @@ public class ChatTools {
     }
 
     /** 내부 오류 내용이 AI를 거쳐 답변에 나오지 않도록 정해진 문구만 돌려준다. */
-    private Object run(ToolContext context, String status, Query query) {
+    static Object run(ToolContext context, String status, Query query) {
         ChatToolSession session = ChatToolSession.from(context);
         session.showStatus(status);
         try {
@@ -552,7 +552,7 @@ public class ChatTools {
         }
     }
 
-    private List<Campus> resolveCampuses(Campus requested, ChatToolSession session) {
+    static List<Campus> resolveCampuses(Campus requested, ChatToolSession session) {
         Campus campus = requested == null ? session.campus() : requested;
         if (campus == Campus.ALL) {
             return Arrays.stream(Campus.values())
@@ -717,7 +717,7 @@ public class ChatTools {
         return date + "(" + date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN) + ")";
     }
 
-    private interface Query {
+    interface Query {
 
         Object run(ChatToolSession session);
     }

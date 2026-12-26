@@ -15,11 +15,11 @@ public final class ChatAssistantFactory {
 
     public static ChatAssistant create(ChatModel chatModel, AnthropicChatOptions.Builder options,
                                        ToolCallingManager toolCallingManager, ChatTools chatTools,
-                                       Resource systemPrompt, int maxToolCalls) {
+                                       ChatCampusTools campusTools, Resource systemPrompt, int maxToolCalls) {
         return new ChatAssistant(ChatClient.builder(chatModel)
                 .defaultSystem(systemPrompt, StandardCharsets.UTF_8)
                 .defaultOptions(options)
-                .defaultTools(chatTools)
+                .defaultTools(chatTools, campusTools)
                 .defaultAdvisors(new LimitedToolCallingAdvisor(toolCallingManager, maxToolCalls),
                         new EmptyAnswerRetryAdvisor(), new UsageMeterAdvisor())
                 .build());

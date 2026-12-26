@@ -97,9 +97,10 @@ class ChatApiTest {
 
         @Bean
         ChatAssistant chatAssistant(FakeChatModel model, ToolCallingManager toolCallingManager, ChatTools chatTools,
+                                    ChatCampusTools campusTools,
                                     @Value("classpath:prompts/chat-system.txt") Resource systemPrompt) {
             return ChatAssistantFactory.create(
-                    model, AnthropicChatOptions.builder(), toolCallingManager, chatTools, systemPrompt, 5);
+                    model, AnthropicChatOptions.builder(), toolCallingManager, chatTools, campusTools, systemPrompt, 5);
         }
     }
 
