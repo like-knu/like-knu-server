@@ -12,6 +12,7 @@ import com.woopaca.likeknu.external.slack.SlackClient;
 import com.woopaca.likeknu.external.slack.SlackText;
 import com.woopaca.likeknu.repository.DataReportRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
+import com.woopaca.likeknu.service.chat.PersonalInfoMasker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,9 +79,10 @@ public class DataReportService {
                 MESSAGE_TEMPLATE,
                 request.targetType().getDescription(),
                 describeTarget(request.targetType(), campus, target, detail),
-                request.reason().getDescription(),
+                request.reason().describe(request.targetType()),
                 content == null ? "-" : SlackText.escape(content),
-                adminLinks.feedback()
+                request.targetType() == DataReportTargetType.CHAT_ANSWER
+                        ? adminLinks.chatFeedback() : adminLinks.feedback()
         ), SlackChannels.REPORT);
     }
 
@@ -102,7 +104,12 @@ public class DataReportService {
         if (stripped.length() > MAX_CONTENT_LENGTH) {
             throw new BusinessException(String.format("최대 %d자까지 입력할 수 있어요.", MAX_CONTENT_LENGTH));
         }
-        return stripped;
+        if (request.targetType() != DataReportTargetType.CHAT_ANSWER) {
+            return stripped;
+        }
+        // 질문에 적은 개인정보를 가리므로 평가에 옮겨 적은 것도 가린다. 가린 표시가 원래보다 길 수 있다.
+        String masked = PersonalInfoMasker.mask(stripped);
+        return masked.substring(0, Math.min(masked.length(), MAX_CONTENT_LENGTH));
     }
 
     private String validateDetail(String detail) {

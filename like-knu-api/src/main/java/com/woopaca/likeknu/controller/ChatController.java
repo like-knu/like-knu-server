@@ -3,6 +3,7 @@ package com.woopaca.likeknu.controller;
 import com.woopaca.likeknu.config.ClientAddress;
 import com.woopaca.likeknu.controller.dto.base.ResponseDto;
 import com.woopaca.likeknu.controller.dto.chat.ChatConversationResponse;
+import com.woopaca.likeknu.controller.dto.chat.ChatFeedbackRequest;
 import com.woopaca.likeknu.controller.dto.chat.ChatQuestionRequest;
 import com.woopaca.likeknu.controller.dto.chat.ChatStatusResponse;
 import com.woopaca.likeknu.service.chat.ChatEvent;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -67,6 +69,16 @@ public class ChatController {
     ) {
         chatService.stop(deviceId, messageId);
         return ResponseDto.of("답변을 중지했어요.");
+    }
+
+    @PutMapping("/messages/{messageId}/feedback")
+    public ResponseDto<Void> evaluate(
+            @PathVariable("messageId") Long messageId,
+            @RequestBody ChatFeedbackRequest request,
+            @RequestHeader(name = "Device-Id", required = false) String deviceId
+    ) {
+        chatService.evaluate(deviceId, messageId, request.feedback());
+        return ResponseDto.of("평가를 저장했어요.");
     }
 
     @GetMapping("/status")

@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.entity;
 
+import com.woopaca.likeknu.ChatFeedback;
 import com.woopaca.likeknu.ChatMessageStatus;
 import com.woopaca.likeknu.ChatRole;
 import jakarta.persistence.Column;
@@ -49,6 +50,12 @@ public class ChatMessage {
     @Column(name = "sources", columnDefinition = "TEXT")
     private String sources;
 
+    /** 답변에 대한 학생의 평가. 평가하지 않았으면 null */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "feedback", length = 10)
+    private ChatFeedback feedback;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -76,5 +83,10 @@ public class ChatMessage {
         this.status = status;
         this.content = content;
         this.sources = sources;
+    }
+
+    /** @param feedback 평가를 취소하면 null */
+    public void evaluate(ChatFeedback feedback) {
+        this.feedback = feedback;
     }
 }

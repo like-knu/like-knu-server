@@ -39,6 +39,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -117,14 +118,14 @@ class DataReportServiceTest {
     }
 
     @Test
-    @DisplayName("챗봇 답변은 내용 없이 신고하고, 질문이나 다른 기기의 답변은 신고할 수 없다")
+    @DisplayName("챗봇 답변은 내용 없이도 평가하고 개인정보는 가리며, 질문이나 다른 기기의 답변은 평가할 수 없다")
     void reportChatAnswer() {
         LocalDateTime now = LocalDateTime.now();
         ChatConversation conversation = new ChatConversation(
                 Device.builder().id(DEVICE_ID).campus(Campus.CHEONAN).build(), now);
-        when(chatMessageRepository.findByIdAndConversation_Device_Id(7L, DEVICE_ID))
+        when(chatMessageRepository.findByIdAndConversation_Device_IdAndConversation_DeletedFalse(7L, DEVICE_ID))
                 .thenReturn(Optional.of(ChatMessage.pendingAnswer(conversation, now)));
-        when(chatMessageRepository.findByIdAndConversation_Device_Id(6L, DEVICE_ID))
+        when(chatMessageRepository.findByIdAndConversation_Device_IdAndConversation_DeletedFalse(6L, DEVICE_ID))
                 .thenReturn(Optional.of(ChatMessage.question(conversation, "학생 질문", now)));
 
         dataReportService.report(DEVICE_ID, new DataReportRequest(DataReportTargetType.CHAT_ANSWER, "7", null, null,
@@ -134,6 +135,16 @@ class DataReportServiceTest {
         verify(dataReportRepository).save(report.capture());
         assertThat(report.getValue().getTargetId()).isEqualTo("7");
         assertThat(report.getValue().getCampus()).isEqualTo(Campus.CHEONAN);
+
+        dataReportService.report(DEVICE_ID, new DataReportRequest(DataReportTargetType.CHAT_ANSWER, "7", null, null,
+                DataReportReason.WRONG_INFO, "010-0000-0000이 아니에요"));
+        verify(dataReportRepository, times(2)).save(report.capture());
+        assertThat(report.getValue().getContent()).isEqualTo("(개인정보 가림)이 아니에요");
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(slackClient, times(2)).sendMessageAsync(message.capture(), eq(SlackChannels.REPORT));
+        assertThat(message.getValue()).contains("내용이 틀렸어요", "/admin/feedback?type=chat")
+                .doesNotContain("010-0000-0000");
+
         assertRejected(new DataReportRequest(DataReportTargetType.CHAT_ANSWER, "6", null, null,
                 DataReportReason.INAPPROPRIATE, ""), "제보할 정보를 찾을 수 없어요");
         when(deviceRepository.existsById("other-device")).thenReturn(true);

@@ -37,6 +37,10 @@ public class ChatConversation {
     @Column(name = "last_used_at", nullable = false)
     private LocalDateTime lastUsedAt;
 
+    /** 학생이 지운 대화. 앱에는 보여 주지 않고 보관 기간이 지나면 삭제한다. */
+    @Column(name = "deleted", nullable = false)
+    private boolean deleted;
+
     protected ChatConversation() {
     }
 
@@ -49,5 +53,9 @@ public class ChatConversation {
 
     public void use(LocalDateTime now) {
         this.lastUsedAt = now;
+    }
+
+    public void markDeleted() {
+        this.deleted = true;
     }
 }

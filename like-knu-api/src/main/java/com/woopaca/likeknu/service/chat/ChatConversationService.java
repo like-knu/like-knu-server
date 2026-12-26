@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.service.chat;
 
+import com.woopaca.likeknu.ChatFeedback;
 import com.woopaca.likeknu.ChatMessageStatus;
 import com.woopaca.likeknu.ChatRole;
 import com.woopaca.likeknu.controller.dto.chat.ChatConversationResponse;
@@ -85,7 +86,6 @@ public class ChatConversationService {
     public void finish(Long messageId, ChatMessageStatus status, String content, List<ChatSource> sources,
                        ChatUsageMeter.Total usage) {
         usageLimiter.finish(messageId, status, usage);
-        // 답변을 만드는 동안 학생이 대화를 지웠으면 저장할 곳이 없다.
         messageRepository.findById(messageId)
                 .ifPresent(message -> message.finish(status, content,
                         sources.isEmpty() ? null : objectMapper.writeValueAsString(sources)));
@@ -112,7 +112,8 @@ public class ChatConversationService {
     }
 
     public Optional<LatestAnswer> getLatestAnswer(String deviceId) {
-        return messageRepository.findFirstByConversation_Device_IdAndRoleOrderByIdDesc(deviceId, ChatRole.ASSISTANT)
+        return messageRepository
+                .findFirstByConversation_Device_IdAndConversation_DeletedFalseAndRoleOrderByIdDesc(deviceId, ChatRole.ASSISTANT)
                 .map(message -> new LatestAnswer(message.getConversation().getPublicId(), message.getId()));
     }
 
@@ -122,26 +123,56 @@ public class ChatConversationService {
                 .findByConversationOrderByIdAsc(conversation)
                 .stream()
                 .map(message -> new ChatConversationResponse.Message(message.getId(), message.getRole(),
-                        currentStatus(message), message.getContent(), readSources(message), message.getCreatedAt()))
+                        currentStatus(message), message.getContent(), readSources(message),
+                        message.getFeedback(), message.getCreatedAt()))
                 .toList();
         return new ChatConversationResponse(conversation.getPublicId(), messages);
     }
 
+    /**
+     * 앱에서 보이지 않게 하고, 데이터는 보관 기간이 지나면 지운다.
+     *
+     * @return 만들고 있던 답변의 ID. 더 만들 필요가 없으므로 멈춰야 한다.
+     */
     @Transactional
     public List<Long> deleteConversation(String deviceId, String conversationId) {
+        // 이 대화에 질문을 저장하는 중이면 끝난 뒤에 지운다. 겹치면 삭제 표시가 사라질 수 있다.
+        deviceRepository.findByIdForUpdate(deviceId);
         ChatConversation conversation = findConversation(deviceId, conversationId);
-        List<Long> inProgressIds = messageRepository.findByConversationOrderByIdAsc(conversation)
+        conversation.markDeleted();
+        return messageRepository.findByConversationOrderByIdAsc(conversation)
                 .stream()
                 .filter(message -> message.getStatus() == ChatMessageStatus.IN_PROGRESS)
                 .map(ChatMessage::getId)
                 .toList();
-        messageRepository.deleteByConversationId(conversation.getId());
-        conversationRepository.deleteConversation(conversation.getId());
-        return inProgressIds;
+    }
+
+    /** @param feedback 평가를 취소하면 null */
+    @Transactional
+    public void evaluate(String deviceId, Long messageId, ChatFeedback feedback) {
+        messageRepository.findByIdAndConversation_Device_IdAndConversation_DeletedFalse(messageId, deviceId)
+                .filter(message -> message.getRole() == ChatRole.ASSISTANT
+                        && message.getStatus() == ChatMessageStatus.COMPLETED)
+                .orElseThrow(() -> new BusinessException("평가할 답변을 찾을 수 없어요."))
+                .evaluate(feedback);
+    }
+
+    /** 운영자가 확인할 질문과 답변. 학생이 지운 대화도 볼 수 있고, 보관 기간이 지났으면 없다. */
+    public Optional<AnswerReview> findReview(Long messageId) {
+        return messageRepository.findById(messageId)
+                .map(answer -> new AnswerReview(
+                        messageRepository.findFirstByConversationAndRoleAndIdLessThanOrderByIdDesc(
+                                        answer.getConversation(), ChatRole.USER, messageId)
+                                .map(ChatMessage::getContent)
+                                .orElse(""),
+                        answer.getContent(), readSources(answer), answer.getCreatedAt()));
+    }
+
+    public record AnswerReview(String question, String answer, List<ChatSource> sources, LocalDateTime createdAt) {
     }
 
     public void validateOwner(String deviceId, Long messageId) {
-        messageRepository.findByIdAndConversation_Device_Id(messageId, deviceId)
+        messageRepository.findByIdAndConversation_Device_IdAndConversation_DeletedFalse(messageId, deviceId)
                 .orElseThrow(() -> new BusinessException("답변을 찾을 수 없어요."));
     }
 
@@ -157,12 +188,12 @@ public class ChatConversationService {
     }
 
     private Optional<ChatMessage> findInProgress(String deviceId) {
-        return messageRepository.findFirstByConversation_Device_IdAndStatusAndCreatedAtAfterOrderByIdDesc(
+        return messageRepository.findFirstByConversation_Device_IdAndConversation_DeletedFalseAndStatusAndCreatedAtAfterOrderByIdDesc(
                 deviceId, ChatMessageStatus.IN_PROGRESS, LocalDateTime.now().minus(ANSWER_EXPIRY));
     }
 
     private ChatConversation findConversation(String deviceId, String conversationId) {
-        return conversationRepository.findByPublicIdAndDevice_Id(conversationId, deviceId)
+        return conversationRepository.findByPublicIdAndDevice_IdAndDeletedFalse(conversationId, deviceId)
                 .orElseThrow(() -> new BusinessException("대화를 찾을 수 없어요."));
     }
 

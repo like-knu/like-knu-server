@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 /**
  * 질문에 적힌 개인정보를 저장하거나 AI에 보내기 전에 가린다.
  */
-final class PersonalInfoMasker {
+public final class PersonalInfoMasker {
 
     static final String MASK = "(개인정보 가림)";
 
@@ -33,7 +33,7 @@ final class PersonalInfoMasker {
     private PersonalInfoMasker() {
     }
 
-    static String mask(String text) {
+    public static String mask(String text) {
         Matcher matcher = PERSONAL_INFO.matcher(text);
         return matcher.replaceAll(found -> matcher.group("date") == null ? MASK : found.group());
     }

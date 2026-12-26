@@ -11,11 +11,7 @@ import java.util.Optional;
 
 public interface ChatConversationRepository extends JpaRepository<ChatConversation, Long> {
 
-    Optional<ChatConversation> findByPublicIdAndDevice_Id(String publicId, String deviceId);
-
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("DELETE FROM ChatConversation c WHERE c.id = :id")
-    void deleteConversation(@Param("id") Long id);
+    Optional<ChatConversation> findByPublicIdAndDevice_IdAndDeletedFalse(String publicId, String deviceId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM ChatConversation c WHERE c.lastUsedAt < :before")

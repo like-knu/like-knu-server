@@ -40,7 +40,8 @@ public class AdminController {
         if (request.getMethod().equals("GET")) {
             model.addAttribute("counts", new Counts(
                     reportService.countUnhandledLounge(), reportService.countUnhandledNicknames(),
-                    feedbackService.countUnhandledDataReports(), feedbackService.countUnhandledSuggestions()));
+                    feedbackService.countUnhandledDataReports(), feedbackService.countUnhandledChatReports(),
+                    feedbackService.countUnhandledSuggestions()));
         }
     }
 
@@ -97,12 +98,22 @@ public class AdminController {
     public String feedback(@RequestParam(name = "type", defaultValue = "data") String type,
                            @RequestParam(name = "handled", defaultValue = "false") boolean handled,
                            @RequestParam(name = "page", defaultValue = "0") int page, Model model) {
-        boolean isSuggestion = type.equals("suggestion");
-        model.addAttribute("type", isSuggestion ? "suggestion" : "data");
         model.addAttribute("handled", handled);
-        model.addAttribute("items", isSuggestion
-                ? feedbackService.findSuggestions(handled, pageOf(page))
-                : feedbackService.findDataReports(handled, pageOf(page)));
+        switch (type) {
+            case "suggestion" -> {
+                model.addAttribute("type", type);
+                model.addAttribute("items", feedbackService.findSuggestions(handled, pageOf(page)));
+            }
+            case "chat" -> {
+                model.addAttribute("type", type);
+                model.addAttribute("items", feedbackService.findChatReports(handled, pageOf(page)));
+                model.addAttribute("summary", feedbackService.summarizeChatFeedback());
+            }
+            default -> {
+                model.addAttribute("type", "data");
+                model.addAttribute("items", feedbackService.findDataReports(handled, pageOf(page)));
+            }
+        }
         return "admin/feedback";
     }
 
@@ -111,6 +122,13 @@ public class AdminController {
                                    RedirectAttributes redirect) {
         feedbackService.changeDataReportHandled(id, handled);
         return redirectToFeedback("data", handled, redirect);
+    }
+
+    @PostMapping("/feedback/chat/{id}")
+    public String handleChatReport(@PathVariable("id") Long id, @RequestParam("handled") boolean handled,
+                                   RedirectAttributes redirect) {
+        feedbackService.changeDataReportHandled(id, handled);
+        return redirectToFeedback("chat", handled, redirect);
     }
 
     @PostMapping("/feedback/suggestion/{id}")
@@ -211,14 +229,14 @@ public class AdminController {
         return PageRequest.of(Math.max(page, 0), PAGE_SIZE);
     }
 
-    public record Counts(long lounge, long nickname, long dataReport, long suggestion) {
+    public record Counts(long lounge, long nickname, long dataReport, long chatReport, long suggestion) {
 
         public long reports() {
             return lounge + nickname;
         }
 
         public long feedback() {
-            return dataReport + suggestion;
+            return dataReport + chatReport + suggestion;
         }
     }
 }

@@ -25,7 +25,7 @@ public class ChatAnswerReportTargetFinder implements DataReportTargetFinder {
     @Override
     public Optional<DataReportTarget> find(String deviceId, String targetId) {
         try {
-            return chatMessageRepository.findByIdAndConversation_Device_Id(Long.valueOf(targetId), deviceId)
+            return chatMessageRepository.findByIdAndConversation_Device_IdAndConversation_DeletedFalse(Long.valueOf(targetId), deviceId)
                     .filter(message -> message.getRole() == ChatRole.ASSISTANT)
                     .map(message -> new DataReportTarget(message.getConversation().getDevice().getCampus(),
                             "답변 " + message.getId()));

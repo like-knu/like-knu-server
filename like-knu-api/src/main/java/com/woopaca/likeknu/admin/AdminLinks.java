@@ -21,6 +21,10 @@ public class AdminLinks {
         return link("/admin/feedback");
     }
 
+    public String chatFeedback() {
+        return link("/admin/feedback?type=chat");
+    }
+
     private String link(String path) {
         return String.format("<%s%s|어드민에서 처리하기>", baseUrl, path);
     }

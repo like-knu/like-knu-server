@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.repository;
 
+import com.woopaca.likeknu.ChatFeedback;
 import com.woopaca.likeknu.ChatMessageStatus;
 import com.woopaca.likeknu.ChatRole;
 import com.woopaca.likeknu.entity.ChatConversation;
@@ -21,18 +22,22 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     List<ChatMessage> findByConversationOrderByIdDesc(ChatConversation conversation, Limit limit);
 
-    Optional<ChatMessage> findByIdAndConversation_Device_Id(Long id, String deviceId);
+    Optional<ChatMessage> findByIdAndConversation_Device_IdAndConversation_DeletedFalse(Long id, String deviceId);
 
     @EntityGraph(attributePaths = "conversation")
-    Optional<ChatMessage> findFirstByConversation_Device_IdAndStatusAndCreatedAtAfterOrderByIdDesc(
+    Optional<ChatMessage> findFirstByConversation_Device_IdAndConversation_DeletedFalseAndStatusAndCreatedAtAfterOrderByIdDesc(
             String deviceId, ChatMessageStatus status, LocalDateTime createdAt);
 
     @EntityGraph(attributePaths = "conversation")
-    Optional<ChatMessage> findFirstByConversation_Device_IdAndRoleOrderByIdDesc(String deviceId, ChatRole role);
+    Optional<ChatMessage> findFirstByConversation_Device_IdAndConversation_DeletedFalseAndRoleOrderByIdDesc(
+            String deviceId, ChatRole role);
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("DELETE FROM ChatMessage m WHERE m.conversation.id = :conversationId")
-    void deleteByConversationId(@Param("conversationId") Long conversationId);
+    Optional<ChatMessage> findFirstByConversationAndRoleAndIdLessThanOrderByIdDesc(
+            ChatConversation conversation, ChatRole role, Long id);
+
+    long countByRoleAndStatusAndCreatedAtGreaterThanEqual(ChatRole role, ChatMessageStatus status, LocalDateTime from);
+
+    long countByFeedbackAndCreatedAtGreaterThanEqual(ChatFeedback feedback, LocalDateTime from);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM ChatMessage m WHERE m.createdAt < :before")

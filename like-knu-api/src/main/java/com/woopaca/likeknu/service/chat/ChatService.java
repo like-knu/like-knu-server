@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.service.chat;
 
+import com.woopaca.likeknu.ChatFeedback;
 import com.woopaca.likeknu.ChatMessageStatus;
 import com.woopaca.likeknu.controller.dto.chat.ChatConversationResponse;
 import com.woopaca.likeknu.controller.dto.chat.ChatStatusResponse;
@@ -97,6 +98,10 @@ public class ChatService {
                 conversationService.getRemainingQuestions(deviceId),
                 conversationService.getInProgress(deviceId).orElse(null),
                 conversationService.getLatestAnswer(deviceId).orElse(null));
+    }
+
+    public void evaluate(String deviceId, Long messageId, ChatFeedback feedback) {
+        conversationService.evaluate(deviceId, messageId, feedback);
     }
 
     public ChatConversationResponse getConversation(String deviceId, String conversationId) {

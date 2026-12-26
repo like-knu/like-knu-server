@@ -11,6 +11,7 @@ import com.woopaca.likeknu.collector.announcement.content.AnnouncementBody;
 import com.woopaca.likeknu.collector.announcement.content.AnnouncementBodyClient;
 import com.woopaca.likeknu.entity.AcademicCalendar;
 import com.woopaca.likeknu.entity.Announcement;
+import com.woopaca.likeknu.entity.ChatMessage;
 import com.woopaca.likeknu.entity.ChatUsage;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.external.slack.SlackClient;
@@ -416,7 +417,7 @@ class ChatApiTest {
         }
     }
 
-    @DisplayName("다른 기기의 대화는 볼 수도 지울 수도 없고, 내 대화는 지울 수 있다")
+    @DisplayName("다른 기기의 대화는 볼 수도 지울 수도 없고, 내 대화를 지우면 앱에서만 보이지 않는다")
     @Test
     void should_protectConversation() throws Exception {
         model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
@@ -428,7 +429,35 @@ class ChatApiTest {
         assertThat(status("DELETE", path, other, "")).isEqualTo(400);
         assertThat(status("DELETE", path, deviceId, "")).isEqualTo(200);
         assertThat(status("GET", path, deviceId, "")).isEqualTo(400);
-        assertThat(messageRepository.findById(created.data().path("messageId").asLong())).isEmpty();
+        assertThat(status("DELETE", path, deviceId, "")).isEqualTo(400);
+
+        long answerId = created.data().path("messageId").asLong();
+        assertThat(status("PUT", "/messages/" + answerId + "/feedback", deviceId, "{\"feedback\": \"GOOD\"}"))
+                .isEqualTo(400);
+        assertThat(status("POST", "/messages", deviceId, "{\"conversationId\": \""
+                + created.data().path("conversationId").asString() + "\", \"content\": \"질문\"}")).isEqualTo(400);
+        assertThat(chatService.getStatus(deviceId).latestAnswer()).isNull();
+        assertThat(messageRepository.findById(answerId)).get()
+                .extracting(ChatMessage::getContent).isEqualTo("답변");
+    }
+
+    @DisplayName("끝난 내 답변만 평가하고, 다시 불러와도 평가가 남으며, 취소할 수 있다")
+    @Test
+    void should_evaluateAnswer() throws Exception {
+        model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
+        Event created = ask(null, "질문").get(0);
+        long answerId = created.data().path("messageId").asLong();
+        String path = "/messages/" + answerId + "/feedback";
+
+        assertThat(status("PUT", path, deviceId, "{\"feedback\": \"GOOD\"}")).isEqualTo(200);
+        assertThat(getConversation(created).at("/messages/1/feedback").asString()).isEqualTo("GOOD");
+        assertThat(status("PUT", path, saveDevice(), "{\"feedback\": \"BAD\"}")).isEqualTo(400);
+        assertThat(status("PUT", "/messages/" + (answerId - 1) + "/feedback", deviceId, "{\"feedback\": \"BAD\"}"))
+                .isEqualTo(400);
+        assertThat(getConversation(created).at("/messages/1/feedback").asString()).isEqualTo("GOOD");
+
+        assertThat(status("PUT", path, deviceId, "{\"feedback\": null}")).isEqualTo(200);
+        assertThat(getConversation(created).at("/messages/1/feedback").isNull()).isTrue();
     }
 
     @DisplayName("등록되지 않은 기기, 빈 질문, 300자를 넘는 질문은 AI를 부르지 않고 안내한다")
