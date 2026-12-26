@@ -1,6 +1,6 @@
 package com.woopaca.likeknu.external.expo;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
@@ -65,7 +65,7 @@ public class ExpoPushClient {
         }
 
         List<String> invalidated = IntStream.range(0, chunk.size())
-                .filter(i -> DEVICE_NOT_REGISTERED.equals(tickets.get(i).path("details").path("error").asText()))
+                .filter(i -> DEVICE_NOT_REGISTERED.equals(tickets.get(i).path("details").path("error").asString("")))
                 .mapToObj(i -> chunk.get(i).to())
                 .toList();
         if (!invalidated.isEmpty()) {

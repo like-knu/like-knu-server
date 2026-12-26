@@ -22,8 +22,8 @@ import com.woopaca.likeknu.service.MainService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -47,14 +47,14 @@ class MainControllerTest {
     @Autowired
     MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private LoungeService loungeService;
 
-    @MockBean
+    @MockitoBean
     MainService mainService;
-    @MockBean
+    @MockitoBean
     CityBusService cityBusService;
-    @MockBean
+    @MockitoBean
     MainHeaderMessageRepository mainHeaderMessageRepository;
 
     @DisplayName("메인 공지사항 목록 조회에 성공한다")
