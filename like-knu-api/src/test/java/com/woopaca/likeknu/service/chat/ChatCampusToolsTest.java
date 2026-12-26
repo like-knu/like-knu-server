@@ -236,6 +236,10 @@ class ChatCampusToolsTest {
                 club(3L, "웅검회", com.woopaca.univclub.club.domain.Campus.SINGWAN, Category.SPORTS, "검도").build());
 
         assertThat(clubs(null, null).clubs()).extracting(ClubItem::name).containsExactly("멋쟁이사자처럼", "드라코스");
+        assertThat(clubs(null, null).counts()).containsExactly(
+                Map.entry("전체", 2L), Map.entry("천안캠", 2L), Map.entry("학술", 1L), Map.entry("공연", 1L));
+        assertThat(clubs(null, Campus.ALL).counts())
+                .containsEntry("전체", 3L).containsEntry("신관캠", 1L).containsEntry("체육", 1L);
         assertThat(clubs("공연", null).clubs()).extracting(ClubItem::name).containsExactly("드라코스");
         assertThat(clubs("검도", null)).satisfies(found -> {
             assertThat(found.notice()).contains("천안캠에서는 찾지 못해");

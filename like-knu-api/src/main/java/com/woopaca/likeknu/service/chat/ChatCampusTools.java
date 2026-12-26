@@ -45,7 +45,8 @@ public class ChatCampusTools {
     private static final int MIN_KEYWORD_LENGTH = 3;
     private static final String PLACE_NOTICE = "floors는 건물 안의 시설이다. 건물에 무엇이 있는지 물었을 때만 말한다. "
             + "가까운 건물, 운영 시간, 전화번호는 앱에 없으므로 추측하지 않는다. 위치는 답변 아래의 캠퍼스 맵에서 볼 수 있다.";
-    private static final String CLUB_NOTICE = "자세한 내용은 답변 아래의 동아리 화면에서 볼 수 있다. "
+    private static final String CLUB_NOTICE = "동아리 수는 직접 세거나 어림잡지 말고 counts에 적힌 수만 말한다. "
+            + "답변 아래의 동아리 화면은 답변에서 이름을 말한 동아리만 나온다. 이름을 말하지 않았으면 앱의 동아리 메뉴를 안내한다. "
             + "소개에 모집이나 연락처가 적혀 있어도 말하지 않는다. 학생이 묻지 않았으면 모집이나 가입 이야기를 꺼내지 않는다.";
 
     private final CampusPlaceFinder campusPlaceFinder;
@@ -129,7 +130,7 @@ public class ChatCampusTools {
                     .toList();
             List<Club> inCampus = all.stream().filter(club -> campuses.contains(campusOf(club))).toList();
             if (words.isEmpty()) {
-                return toClubs(inCampus, "질문에 맞는 동아리만 고른다. 많으면 분야별로 몇 개만 말하고 더 있다고 알린다.", session);
+                return toClubs(inCampus, "질문에 맞는 동아리만 고른다. 많으면 분야별로 이름을 몇 개만 말하고 더 있다고 알린다.", session);
             }
             List<Club> matched = search(inCampus, words);
             if (!matched.isEmpty()) {
@@ -205,12 +206,23 @@ public class ChatCampusTools {
             return new Notice("앱에 등록된 동아리가 없다. 학교에 동아리가 없다는 뜻은 아니다.");
         }
         boolean isDetailed = clubs.size() <= MAX_DETAILED_CLUBS;
-        return new Clubs(notice == null ? CLUB_NOTICE : notice + " " + CLUB_NOTICE, clubs.stream()
+        return new Clubs(notice == null ? CLUB_NOTICE : notice + " " + CLUB_NOTICE, countClubs(clubs), clubs.stream()
                 .map(club -> new ClubItem(club.getName(), campusOf(club).getName(),
                         club.getCategory() == null ? null : club.getCategory().getName(), club.getTag(),
                         isDetailed && StringUtils.hasText(club.getIntroduction())
                                 ? PersonalInfoMasker.mask(club.getIntroduction()) : null))
                 .toList());
+    }
+
+    /** AI가 목록을 직접 세면 틀리므로 전체, 캠퍼스별, 분야별 수를 세어 준다. */
+    private Map<String, Long> countClubs(List<Club> clubs) {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        counts.put("전체", (long) clubs.size());
+        clubs.forEach(club -> counts.merge(campusOf(club).getName(), 1L, Long::sum));
+        clubs.stream()
+                .filter(club -> club.getCategory() != null)
+                .forEach(club -> counts.merge(club.getCategory().getName(), 1L, Long::sum));
+        return counts;
     }
 
     /** '밴드 동아리'에서 '밴드'만 남긴다. '동아리'뿐이면 비어 있어 모두 찾는다. */
@@ -263,7 +275,10 @@ public class ChatCampusTools {
     record WebsiteItem(String title, String description, List<String> keywords, String campus, List<String> howTo) {
     }
 
-    record Clubs(String notice, List<ClubItem> clubs) {
+    /**
+     * @param counts clubs에 담긴 동아리의 전체, 캠퍼스별, 분야별 수
+     */
+    record Clubs(String notice, Map<String, Long> counts, List<ClubItem> clubs) {
     }
 
     record ClubItem(String name, String campus, String category, String activity, String introduction) {
