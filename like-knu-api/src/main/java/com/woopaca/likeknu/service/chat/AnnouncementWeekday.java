@@ -39,7 +39,7 @@ final class AnnouncementWeekday {
 
     private static String describeMismatch(MatchResult match, LocalDate postedDate) {
         try {
-            LocalDate date = toDate(match, postedDate);
+            LocalDate date = toDate(match.group(1), match.group(2), match.group(3), postedDate);
             String actual = date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN);
             return actual.equals(match.group(4)) ? null
                     : "'" + match.group().strip() + "'(" + date + "은 실제로 " + actual + "요일)";
@@ -48,11 +48,12 @@ final class AnnouncementWeekday {
         }
     }
 
-    private static LocalDate toDate(MatchResult match, LocalDate postedDate) {
-        int month = Integer.parseInt(match.group(2));
-        int day = Integer.parseInt(match.group(3));
-        if (match.group(1) != null) {
-            int year = Integer.parseInt(match.group(1).replace("'", ""));
+    /** @param writtenYear 적혀 있지 않으면 null. 이때는 postedDate에 가장 가까운 해로 본다. */
+    static LocalDate toDate(String writtenYear, String writtenMonth, String writtenDay, LocalDate postedDate) {
+        int month = Integer.parseInt(writtenMonth);
+        int day = Integer.parseInt(writtenDay);
+        if (writtenYear != null) {
+            int year = Integer.parseInt(writtenYear.replace("'", ""));
             return LocalDate.of(year < 100 ? 2000 + year : year, month, day);
         }
         return Stream.of(-1, 0, 1)

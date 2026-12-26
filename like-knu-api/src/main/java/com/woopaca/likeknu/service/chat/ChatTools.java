@@ -510,8 +510,13 @@ public class ChatTools {
             notices.add("본문에 날짜와 요일이 맞지 않는 곳이 있다: " + String.join(", ", mismatches)
                     + ". 이 날짜를 말할 때는 적힌 대로 전하고, 공지의 날짜와 요일이 서로 맞지 않으니 문의처에 확인하라고 알린다.");
         }
-        String text = addPercents(content.getContent());
-        if (!Objects.equals(text, content.getContent())) {
+        String described = AnnouncementRefund.describe(content.getContent(), announcement.getAnnouncementDate(),
+                LocalDate.now());
+        if (!Objects.equals(described, content.getContent())) {
+            notices.add("본문의 '" + AnnouncementRefund.MARK + "'은 앱이 붙인 설명이다. 그대로 옮겨 적지 말고 내용에 맞게 답한다.");
+        }
+        String text = addPercents(described);
+        if (!Objects.equals(text, described)) {
             notices.add("본문의 비율 옆 '(약 83%)' 같은 값은 앱이 계산해 붙였다. 비율은 모두 전체보다 적은 금액이다.");
         }
         return new AnnouncementDetail(announcement.getAnnouncementTitle(),
