@@ -33,7 +33,7 @@ class ChatUsageLimiter {
         if (getRemaining(deviceId) > 0) {
             return;
         }
-        throw new BusinessException("오늘은 질문할 수 있는 횟수를 모두 썼어요. 내일 다시 질문해 주세요.");
+        throw new BusinessException("오늘 질문 횟수를 모두 썼어요. 내일 다시 질문해 주세요.");
     }
 
     void reserve(String deviceId, Long messageId, LocalDateTime now) {

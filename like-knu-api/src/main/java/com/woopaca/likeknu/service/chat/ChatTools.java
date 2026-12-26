@@ -144,7 +144,7 @@ public class ChatTools {
             @ToolParam(required = false, description = "조회할 일수(1~7). 비우면 1") Integer days,
             ToolContext context
     ) {
-        return query(context, "식단을 찾고 있어요", session -> {
+        return query(context, "학식 메뉴를 찾고 있어요", session -> {
             LocalDate today = LocalDate.now();
             LocalDate start = StringUtils.hasText(date) ? correctYear(LocalDate.parse(date.strip()), today) : today;
             LocalDate end = start.plusDays(days == null ? 0 : Math.max(1, Math.min(days, MEAL_DAYS)) - 1L);

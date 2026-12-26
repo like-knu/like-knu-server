@@ -28,7 +28,7 @@ import java.util.concurrent.TimeoutException;
 public class ChatService {
 
     private static final String UNAVAILABLE_MESSAGE = "지금은 챗봇을 사용할 수 없어요.";
-    private static final String BUSY_MESSAGE = "지금은 질문이 많아요. 잠시 후 다시 질문해 주세요.";
+    private static final String BUSY_MESSAGE = "지금 질문이 몰리고 있어요. 잠시 후 다시 질문해 주세요.";
     private static final String FAILURE_MESSAGE = "답변을 만들지 못했어요. 잠시 후 다시 질문해 주세요.";
     private static final String TIMEOUT_MESSAGE = "답변이 너무 오래 걸려 멈췄어요. 다시 질문해 주세요.";
     private static final String REFUSAL_MESSAGE = "이 질문에는 답변할 수 없어요. 다른 내용을 질문해 주세요.";
