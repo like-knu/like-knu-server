@@ -61,6 +61,7 @@ public class SecurityConfiguration {
         return http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(LOGIN_PATH, "/admin/assets/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/privacy").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .formLogin(formLogin -> formLogin.loginPage(LOGIN_PATH)
