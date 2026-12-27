@@ -123,7 +123,7 @@ tbody tr { border-top: 1px solid var(--line); }
 .tabs a { display: flex; align-items: center; gap: 6px; margin-bottom: -1px; padding: 8px 0 10px; border-bottom: 2px solid transparent; color: var(--sub); font-weight: 600; text-decoration: none; }
 .tabs a[aria-current] { border-color: var(--text); color: var(--text); }
 
-.filter { display: flex; gap: 8px; margin-bottom: 12px; }
+.filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .filter a { padding: 7px 14px; border-radius: 18px; background: var(--container); color: var(--sub); font-size: 14px; font-weight: 600; text-decoration: none; }
 .filter a[aria-current] { background: var(--text); color: var(--background); }
 

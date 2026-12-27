@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.service.chat;
 
+import com.woopaca.likeknu.ChatAnswerFilter;
 import com.woopaca.likeknu.ChatFeedback;
 import com.woopaca.likeknu.ChatMessageStatus;
 import com.woopaca.likeknu.ChatRole;
@@ -17,6 +18,8 @@ import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.service.chat.ChatTurn.Exchange;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -41,6 +44,9 @@ public class ChatConversationService {
     /** 이보다 오래 진행 중이면 서버가 꺼져 끝내지 못한 답변으로 본다. */
     static final Duration ANSWER_EXPIRY = Duration.ofMinutes(2);
     private static final int MAX_HISTORY_MESSAGES = 10;
+    /** 1월 2일, 3일간, 10만 원, **5,000**원, 2027-01-02, 1/2, 1.2. 같은 표현. 숫자만 굵게 쓴 것도 찾는다. */
+    private static final String DATE_OR_AMOUNT =
+            "[0-9][*]* ?[*]*(년|월|일|원|천|만|억)|[0-9]{4}[-./][0-9]{1,2}|[0-9]{1,2}/[0-9]{1,2}|[0-9]{1,2}[.] ?[0-9]{1,2}[*]*[.(]";
 
     private final ChatConversationRepository conversationRepository;
     private final ChatMessageRepository messageRepository;
@@ -159,16 +165,43 @@ public class ChatConversationService {
 
     /** 운영자가 확인할 질문과 답변. 학생이 지운 대화도 볼 수 있고, 보관 기간이 지났으면 없다. */
     public Optional<AnswerReview> findReview(Long messageId) {
-        return messageRepository.findById(messageId)
-                .map(answer -> new AnswerReview(
-                        messageRepository.findFirstByConversationAndRoleAndIdLessThanOrderByIdDesc(
-                                        answer.getConversation(), ChatRole.USER, messageId)
-                                .map(ChatMessage::getContent)
-                                .orElse(""),
-                        answer.getContent(), readSources(answer), answer.getCreatedAt()));
+        return messageRepository.findById(messageId).map(this::toReview);
     }
 
-    public record AnswerReview(String question, String answer, List<ChatSource> sources, LocalDateTime createdAt) {
+    /** 운영자가 확인할 답변 목록. 학생이 지운 대화도 들어 있다. */
+    public Page<AnswerReview> findReviews(ChatAnswerFilter filter, boolean reviewed, Pageable pageable) {
+        return messageRepository.findAnswersToReview(filter.name(), reviewed, DATE_OR_AMOUNT,
+                        LocalDateTime.now().minus(ANSWER_EXPIRY), pageable)
+                .map(this::toReview);
+    }
+
+    /**
+     * @param seenBadIds 운영자가 본 화면에 '아쉬워요'로 나온 답변
+     * @return 확인한 것으로 바꾼 답변 수. 화면을 연 뒤 '아쉬워요'를 받은 답변은 다시 봐야 하므로 바꾸지 않는다.
+     */
+    @Transactional
+    public int markReviewed(List<Long> messageIds, List<Long> seenBadIds) {
+        return messageRepository.markReviewed(messageIds, seenBadIds);
+    }
+
+    @Transactional
+    public void cancelReviewed(List<Long> messageIds) {
+        messageRepository.cancelReviewed(messageIds);
+    }
+
+    private AnswerReview toReview(ChatMessage answer) {
+        String question = messageRepository.findFirstByConversationAndRoleAndIdLessThanOrderByIdDesc(
+                        answer.getConversation(), ChatRole.USER, answer.getId())
+                .map(ChatMessage::getContent)
+                .orElse("");
+        return new AnswerReview(answer.getId(), question, answer.getContent(), readSources(answer),
+                currentStatus(answer), answer.getFeedback(), answer.isReviewed(), answer.getCreatedAt());
+    }
+
+    /** @param feedback 학생이 평가하지 않았으면 null */
+    public record AnswerReview(Long id, String question, String answer, List<ChatSource> sources,
+                               ChatMessageStatus status, ChatFeedback feedback, boolean reviewed,
+                               LocalDateTime createdAt) {
     }
 
     public void validateOwner(String deviceId, Long messageId) {
