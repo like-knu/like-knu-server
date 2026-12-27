@@ -65,11 +65,12 @@ public class DeviceService {
         }
     }
 
+    /** 앱을 처음 켜면 기기를 등록하기 전에 조회할 수 있다. 새로 등록한 기기와 같은 값으로 응답한다. */
     @Transactional(readOnly = true)
     public boolean isTurnOnPushNotifications(String deviceId) {
-        Device device = deviceRepository.findById(deviceId)
-                .orElseThrow(() -> new BusinessException(String.format("Device not found! [%s]", deviceId)));
-        return device.isTurnOnNotification();
+        return deviceRepository.findById(deviceId)
+                .map(Device::isTurnOnNotification)
+                .orElse(false);
     }
 
     public void changeDeviceNotifications(ChangeNotificationRequest request) {

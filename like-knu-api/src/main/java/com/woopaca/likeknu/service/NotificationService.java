@@ -71,11 +71,13 @@ public class NotificationService {
         deviceNotificationRepository.markAllAsReadByDevice(device);
     }
 
+    /** 앱을 처음 켜면 기기를 등록하기 전에 조회할 수 있다. 받은 알림이 없으므로 false로 응답한다. */
     @Transactional(readOnly = true)
     public boolean hasUnread(String deviceId) {
-        Device device = findDevice(deviceId);
-        return deviceNotificationRepository.existsVisibleUnreadByDevice(
-                device, retentionStartDate(), LocalDateTime.now(SEOUL));
+        return deviceRepository.findById(deviceId)
+                .map(device -> deviceNotificationRepository.existsVisibleUnreadByDevice(
+                        device, retentionStartDate(), LocalDateTime.now(SEOUL)))
+                .orElse(false);
     }
 
     private LocalDateTime retentionStartDate() {
