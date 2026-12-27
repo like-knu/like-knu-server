@@ -44,9 +44,13 @@ public class ChatConversationService {
     /** 이보다 오래 진행 중이면 서버가 꺼져 끝내지 못한 답변으로 본다. */
     static final Duration ANSWER_EXPIRY = Duration.ofMinutes(2);
     private static final int MAX_HISTORY_MESSAGES = 10;
-    /** 1월 2일, 3일간, 10만 원, **5,000**원, 2027-01-02, 1/2, 1.2. 같은 표현. 숫자만 굵게 쓴 것도 찾는다. */
+    /**
+     * 1월 2일, 3일간, 10만 원, **5,000**원, 2027-01-02, 1/2, 1.2., 1.2 ~ 1.5, 1.2까지 같은 표현. 숫자만 굵게 쓴 것도 찾는다.
+     * 평점 3.5 같은 소수와 구분할 수 없는 1.2는 찾지 않는다.
+     */
     private static final String DATE_OR_AMOUNT =
-            "[0-9][*]* ?[*]*(년|월|일|원|천|만|억)|[0-9]{4}[-./][0-9]{1,2}|[0-9]{1,2}/[0-9]{1,2}|[0-9]{1,2}[.] ?[0-9]{1,2}[*]*[.(]";
+            "[0-9][*]* ?[*]*(년|월|일|원|천|만|억)|[0-9]{4}[-./][0-9]{1,2}|[0-9]{1,2}/[0-9]{1,2}"
+                    + "|[0-9]{1,2}[.] ?[0-9]{1,2}[*]*([.(]| ?([~∼～–-]|까지|부터))";
 
     private final ChatConversationRepository conversationRepository;
     private final ChatMessageRepository messageRepository;
