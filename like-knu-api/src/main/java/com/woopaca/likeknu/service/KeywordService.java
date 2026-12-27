@@ -26,10 +26,13 @@ public class KeywordService {
         this.deviceRepository = deviceRepository;
     }
 
+    /** 앱을 처음 켜면 기기를 등록하기 전에 조회할 수 있다. 등록한 키워드가 없으므로 빈 목록으로 응답한다. */
     @Transactional(readOnly = true)
     public List<KeywordResponse> getKeywords(String deviceId) {
-        Device device = findDevice(deviceId);
-        return keywordRepository.findAllByDeviceOrderByCreatedAtAsc(device).stream()
+        return deviceRepository.findById(deviceId)
+                .map(keywordRepository::findAllByDeviceOrderByCreatedAtAsc)
+                .orElseGet(List::of)
+                .stream()
                 .map(KeywordResponse::from)
                 .toList();
     }

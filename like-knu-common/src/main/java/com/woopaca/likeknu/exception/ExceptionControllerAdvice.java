@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.exception;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.http.ResponseEntity;
@@ -16,10 +17,11 @@ public class ExceptionControllerAdvice {
     /** SQL 등 내부 오류 내용이 앱에 보이지 않도록 예상하지 못한 오류에는 항상 이 문구를 보낸다. */
     private static final String INTERNAL_ERROR_MESSAGE = "잠시 후 다시 시도해 주세요.";
 
+    /** 예상한 오류이므로 스택트레이스 없이 어떤 요청이었는지만 남긴다. */
     @ExceptionHandler(value = BusinessException.class)
-    protected ResponseEntity<String> businessExceptionHandler(BusinessException exception) {
+    protected ResponseEntity<String> businessExceptionHandler(BusinessException exception, HttpServletRequest request) {
         String message = exception.getMessage();
-        log.info("BusinessException: ", exception);
+        log.info("BusinessException: {} {} - {}", request.getMethod(), request.getRequestURI(), message);
         return ResponseEntity.badRequest()
                 .body(message);
     }

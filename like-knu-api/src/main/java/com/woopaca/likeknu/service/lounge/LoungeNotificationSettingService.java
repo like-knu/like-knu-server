@@ -26,8 +26,12 @@ public class LoungeNotificationSettingService {
     private final DeviceRepository deviceRepository;
     private final LoungeBlockRepository loungeBlockRepository;
 
+    /** 앱을 처음 켜면 기기를 등록하기 전에 조회할 수 있다. 새로 등록한 기기와 같은 값으로 응답한다. */
     public LoungeNotificationResponse getSetting(String deviceId) {
-        return new LoungeNotificationResponse(findDevice(deviceId).isLoungeNotification());
+        validateDeviceId(deviceId);
+        return new LoungeNotificationResponse(deviceRepository.findById(deviceId)
+                .map(Device::isLoungeNotification)
+                .orElse(true));
     }
 
     @Transactional
