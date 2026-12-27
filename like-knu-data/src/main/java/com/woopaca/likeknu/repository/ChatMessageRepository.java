@@ -6,6 +6,8 @@ import com.woopaca.likeknu.ChatRole;
 import com.woopaca.likeknu.entity.ChatConversation;
 import com.woopaca.likeknu.entity.ChatMessage;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -38,6 +40,48 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     long countByRoleAndStatusAndCreatedAtGreaterThanEqual(ChatRole role, ChatMessageStatus status, LocalDateTime from);
 
     long countByFeedbackAndCreatedAtGreaterThanEqual(ChatFeedback feedback, LocalDateTime from);
+
+    /**
+     * 어드민에서 확인할 답변. 최근 답변이 먼저 온다.
+     *
+     * @param expiredBefore 이보다 먼저 시작해 아직 진행 중이면 서버가 꺼져 실패한 답변으로 본다.
+     */
+    @Query("""
+            SELECT m
+            FROM ChatMessage m
+            WHERE m.role = com.woopaca.likeknu.ChatRole.ASSISTANT
+              AND m.reviewed = :reviewed
+              AND (m.status <> com.woopaca.likeknu.ChatMessageStatus.IN_PROGRESS OR m.createdAt < :expiredBefore)
+              AND (:filter = 'ALL'
+                OR (:filter = 'BAD' AND m.feedback = com.woopaca.likeknu.ChatFeedback.BAD)
+                OR (:filter = 'FAILED' AND m.status IN (com.woopaca.likeknu.ChatMessageStatus.FAILED,
+                                                        com.woopaca.likeknu.ChatMessageStatus.IN_PROGRESS))
+                OR (:filter = 'NO_SOURCE' AND m.status = com.woopaca.likeknu.ChatMessageStatus.COMPLETED
+                                          AND m.sources IS NULL)
+                OR (:filter = 'DATE_OR_AMOUNT' AND regexp_like(m.content, :dateOrAmount)))
+            ORDER BY m.id DESC
+            """)
+    Page<ChatMessage> findAnswersToReview(@Param("filter") String filter, @Param("reviewed") boolean reviewed,
+                                          @Param("dateOrAmount") String dateOrAmount,
+                                          @Param("expiredBefore") LocalDateTime expiredBefore, Pageable pageable);
+
+    /** @param seenBadIds 운영자가 본 화면에 '아쉬워요'로 나온 답변. 그 뒤에 '아쉬워요'를 받은 답변은 확인한 것으로 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE ChatMessage m
+            SET m.reviewed = true
+            WHERE m.id IN :ids AND m.role = com.woopaca.likeknu.ChatRole.ASSISTANT
+              AND (m.feedback IS NULL OR m.feedback <> com.woopaca.likeknu.ChatFeedback.BAD OR m.id IN :seenBadIds)
+            """)
+    int markReviewed(@Param("ids") List<Long> ids, @Param("seenBadIds") List<Long> seenBadIds);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE ChatMessage m
+            SET m.reviewed = false
+            WHERE m.id IN :ids AND m.role = com.woopaca.likeknu.ChatRole.ASSISTANT
+            """)
+    int cancelReviewed(@Param("ids") List<Long> ids);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM ChatMessage m WHERE m.createdAt < :before")

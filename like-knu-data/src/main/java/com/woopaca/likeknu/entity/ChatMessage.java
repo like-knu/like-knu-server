@@ -56,6 +56,10 @@ public class ChatMessage {
     @Column(name = "feedback", length = 10)
     private ChatFeedback feedback;
 
+    /** 운영자가 어드민에서 읽고 확인했는지 */
+    @Column(name = "reviewed", nullable = false)
+    private boolean reviewed;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -85,8 +89,15 @@ public class ChatMessage {
         this.sources = sources;
     }
 
-    /** @param feedback 평가를 취소하면 null */
+    /**
+     * 이미 확인한 답변이라도 아쉽다고 하면 다시 확인하게 한다.
+     *
+     * @param feedback 평가를 취소하면 null
+     */
     public void evaluate(ChatFeedback feedback) {
         this.feedback = feedback;
+        if (feedback == ChatFeedback.BAD) {
+            this.reviewed = false;
+        }
     }
 }

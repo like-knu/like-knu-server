@@ -1,8 +1,10 @@
 package com.woopaca.likeknu.admin;
 
+import com.woopaca.likeknu.ChatAnswerFilter;
 import com.woopaca.likeknu.LoungeReportTargetType;
 import com.woopaca.likeknu.admin.AdminBannerService.BannerForm;
 import com.woopaca.likeknu.exception.BusinessException;
+import com.woopaca.likeknu.service.chat.ChatConversationService;
 import com.woopaca.likeknu.service.chat.ChatRollout;
 import com.woopaca.likeknu.service.chat.ChatService;
 import com.woopaca.likeknu.service.chat.ChatUsageReport;
@@ -23,6 +25,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 @RequestMapping("/admin")
 @Controller
@@ -39,6 +42,7 @@ public class AdminController {
     private final ChatService chatService;
     private final ChatRollout chatRollout;
     private final ChatUsageReport chatUsageReport;
+    private final ChatConversationService conversationService;
 
     /** 메뉴와 홈에 보여줄, 처리하지 않은 개수 */
     @ModelAttribute
@@ -239,6 +243,36 @@ public class AdminController {
         model.addAttribute("changes", chatRollout.findRecentChanges());
         model.addAttribute("report", chatUsageReport.create());
         return "admin/chat";
+    }
+
+    @GetMapping("/chat/answers")
+    public String chatAnswers(@RequestParam(name = "filter", defaultValue = "ALL") ChatAnswerFilter filter,
+                              @RequestParam(name = "reviewed", defaultValue = "false") boolean reviewed,
+                              @RequestParam(name = "page", defaultValue = "0") int page, Model model) {
+        model.addAttribute("filters", ChatAnswerFilter.values());
+        model.addAttribute("filter", filter);
+        model.addAttribute("reviewed", reviewed);
+        model.addAttribute("items", conversationService.findReviews(filter, reviewed, pageOf(page)));
+        return "admin/chat-answers";
+    }
+
+    /** 처리하기 전에 보던 목록으로 돌아간다. */
+    @PostMapping("/chat/answers")
+    public String reviewChatAnswers(@RequestParam("ids") List<Long> ids,
+                                    @RequestParam(name = "seenBadIds", defaultValue = "") List<Long> seenBadIds,
+                                    @RequestParam("reviewed") boolean reviewed,
+                                    @RequestParam(name = "filter", defaultValue = "ALL") ChatAnswerFilter filter,
+                                    RedirectAttributes redirect) {
+        if (reviewed) {
+            int count = conversationService.markReviewed(ids, seenBadIds);
+            int skipped = ids.size() - count;
+            redirect.addFlashAttribute("notice", "답변 " + count + "개를 확인했어요."
+                    + (skipped > 0 ? " 그사이 바뀐 답변 " + skipped + "개는 표시하지 않았어요." : ""));
+        } else {
+            conversationService.cancelReviewed(ids);
+            redirect.addFlashAttribute("notice", "확인 전으로 되돌렸어요.");
+        }
+        return "redirect:/admin/chat/answers?filter=" + filter + "&reviewed=" + !reviewed;
     }
 
     @PostMapping("/chat/percent")

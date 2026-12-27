@@ -2,6 +2,10 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('챗봇', 'chat', ~{::section})}">
 <body>
 <section>
+  <div class="tabs">
+    <a href="/admin/chat" aria-current="true"><span>사용 현황</span></a>
+    <a href="/admin/chat/answers"><span>답변 확인</span></a>
+  </div>
   <p class="message error" th:unless="${isRunning}">지금은 비율과 관계없이 챗봇이 닫혀 있어요. AI 설정이 꺼져 있거나, 비용 상한에 도달했거나, AI 계정에 문제가 있어요.</p>
   <form class="card form" th:action="@{/admin/chat/percent}" method="post">
     <p>지금 기기의 <b th:text="${percent + '%'}"></b>에 챗봇이 열려 있어요. 바꾸면 바로 적용돼요.</p>
@@ -20,9 +24,9 @@
        th:text="${#temporals.format(period.changedAt(), 'yyyy년 M월 d일 HH:mm') + '부터'}"></p>
     <div class="tiles">
       <div class="card">질문 <b th:text="${#numbers.formatInteger(usage.questions(), 1, 'COMMA')}"></b></div>
-      <div class="card">답변 실패 <b th:text="${usage.failedPercentText()}"></b>
-        <span class="meta" th:text="${usage.failed() + '건'}"></span></div>
-      <a class="card" href="/admin/feedback?type=chat">아쉬워요 <b th:text="${period.badAnswers()}"></b></a>
+      <a class="card" href="/admin/chat/answers?filter=FAILED">답변 실패 <b th:text="${usage.failedPercentText()}"></b>
+        <span class="meta" th:text="${usage.failed() + '건'}"></span></a>
+      <a class="card" href="/admin/chat/answers?filter=BAD">아쉬워요 <b th:text="${period.badAnswers()}"></b></a>
       <div class="card">질문당 비용 <b th:text="${usage.costPerQuestionText()}"></b></div>
     </div>
     <p class="message estimate" th:if="${period.fullyOpenDailyCost() != null}"
