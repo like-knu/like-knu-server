@@ -299,6 +299,20 @@ class ChatToolsTest {
                 .containsExactly("2027학년도 교직과정 이수예정자 선발(컴퓨터공학과)");
     }
 
+    @DisplayName("재학생으로 물어도 제목에 재적생으로 적힌 최신 공지를 먼저 찾는다")
+    @Test
+    void should_findEnrolledStudentAnnouncements() {
+        saveAnnouncement("2025학년도 천안캠퍼스 학생생활관 재학생 입실신청 안내", Category.DORMITORY, Campus.ALL, null, 700);
+        saveAnnouncement("2027학년도 천안캠퍼스 학생생활관 재적생 입실신청 안내문", Category.DORMITORY, Campus.ALL, null, 20);
+        saveAnnouncement("2027학년도 천안캠퍼스 학생생활관 신입생 입실신청 안내문", Category.DORMITORY, Campus.ALL, null, 10);
+
+        for (String keyword : List.of("재학생 기숙사", "재적생 생활관 입실신청")) {
+            assertThat(titles(chatTools.searchAnnouncements(keyword, null, null, null, null, context)))
+                    .containsExactly("2027학년도 천안캠퍼스 학생생활관 재적생 입실신청 안내문",
+                            "2025학년도 천안캠퍼스 학생생활관 재학생 입실신청 안내");
+        }
+    }
+
     @DisplayName("공지를 찾지 못했다고 답하면 검색에서 나온 공지를 출처로 남기지 않는다")
     @Test
     void should_haveNoSource_when_answerMentionsNothing() {
