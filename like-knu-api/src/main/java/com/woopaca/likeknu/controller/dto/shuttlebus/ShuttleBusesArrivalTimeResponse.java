@@ -6,7 +6,6 @@ import lombok.Builder;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Comparator;
 import java.util.List;
 
 @Builder
@@ -15,8 +14,7 @@ public record ShuttleBusesArrivalTimeResponse(String shuttleBusId, String busNam
 
     public static ShuttleBusesArrivalTimeResponse of(ShuttleBus shuttleBus) {
         List<ShuttleTime> shuttleTimes = shuttleBus.getShuttleTimes();
-        List<ShuttleTimeDto> shuttleTimeList = shuttleTimes.stream()
-                .sorted(Comparator.comparing(ShuttleTime::getArrivalTime))
+        List<ShuttleTimeDto> shuttleTimeList = shuttleBus.getSortedShuttleTimes().stream()
                 .map(ShuttleTimeDto::of)
                 .toList();
 

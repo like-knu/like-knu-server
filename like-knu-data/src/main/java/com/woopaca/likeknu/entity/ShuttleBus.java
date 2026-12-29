@@ -13,6 +13,7 @@ import lombok.Getter;
 
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -49,6 +50,25 @@ public class ShuttleBus {
                 .map(ShuttleTime::getArrivalTime)
                 .min(LocalTime::compareTo)
                 .orElse(LocalTime.of(23, 59, 59));
+    }
+
+    /** 버스가 들르는 순서로 정렬한 정류장과 시각 */
+    public List<ShuttleTime> getSortedShuttleTimes() {
+        return shuttleTimes.stream()
+                .sorted(Comparator.comparing(ShuttleTime::getArrivalTime).thenComparing(ShuttleTime::getSequence))
+                .toList();
+    }
+
+    /** @param times {@link #getSortedShuttleTimes()}와 같은 순서의 새 시각 */
+    public void changeTimes(List<LocalTime> times) {
+        List<ShuttleTime> stops = getSortedShuttleTimes();
+        if (stops.size() != times.size()) {
+            throw new IllegalArgumentException("정류장과 시각의 개수가 달라요.");
+        }
+        shuttleTimes.clear();
+        for (int i = 0; i < stops.size(); i++) {
+            shuttleTimes.add(new ShuttleTime(stops.get(i).getSequence(), stops.get(i).getArrivalStop(), times.get(i)));
+        }
     }
 
     public boolean isAvailableToday() {

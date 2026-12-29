@@ -2,7 +2,12 @@ package com.woopaca.likeknu.admin;
 
 import com.woopaca.likeknu.ChatAnswerFilter;
 import com.woopaca.likeknu.LoungeReportTargetType;
+import com.woopaca.likeknu.ShuttleType;
 import com.woopaca.likeknu.admin.AdminBannerService.BannerForm;
+import com.woopaca.likeknu.admin.AdminShuttleService.Change;
+import com.woopaca.likeknu.admin.AdminShuttleService.PeriodForm;
+import com.woopaca.likeknu.admin.AdminShuttleService.PeriodView;
+import com.woopaca.likeknu.admin.AdminShuttleService.RouteForm;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.service.chat.ChatConversationService;
 import com.woopaca.likeknu.service.chat.ChatRollout;
@@ -13,6 +18,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,8 +29,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 
 @RequestMapping("/admin")
@@ -38,6 +46,7 @@ public class AdminController {
     private final AdminFeedbackService feedbackService;
     private final AdminBannerService bannerService;
     private final AdminVersionService versionService;
+    private final AdminShuttleService shuttleService;
     private final TrayStackingNicknameService nicknameService;
     private final ChatService chatService;
     private final ChatRollout chatRollout;
@@ -215,6 +224,140 @@ public class AdminController {
         return "admin/banner-form";
     }
 
+    @GetMapping("/shuttles")
+    public String shuttles(Model model) {
+        model.addAttribute("periods", shuttleService.findPeriods());
+        model.addAttribute("groups", shuttleService.findRoutes());
+        return "admin/shuttles";
+    }
+
+    @GetMapping("/shuttles/{id}")
+    public String editShuttle(@PathVariable("id") String id, Model model) {
+        return shuttleForm(id, null, model);
+    }
+
+    @PostMapping("/shuttles/{id}")
+    public String updateShuttle(@PathVariable("id") String id, @RequestParam("step") Step step, RouteForm form,
+                                Model model, RedirectAttributes redirect) {
+        if (step == Step.EDIT) {
+            return shuttleForm(id, form, model);
+        }
+        try {
+            if (step == Step.CHECK) {
+                List<Field> fields = new ArrayList<>();
+                fields.add(new Field("note", form.note()));
+                fields.add(new Field("snapshot", form.snapshot()));
+                List<Change> changes = shuttleService.previewRoute(id, form);
+                form.days().forEach(day -> fields.add(new Field("days", day)));
+                form.times().forEach(time -> fields.add(new Field("times", time)));
+                return shuttleConfirm(shuttleService.getRoute(id).name(), changes, fields, model);
+            }
+            shuttleService.updateRoute(id, form);
+        } catch (BusinessException exception) {
+            model.addAttribute("error", exception.getMessage());
+            return shuttleForm(id, form, model);
+        }
+        redirect.addFlashAttribute("notice", "노선을 수정했어요.");
+        return "redirect:/admin/shuttles";
+    }
+
+    /** @param form 입력하던 값. 처음 열었으면 null */
+    private String shuttleForm(String id, RouteForm form, Model model) {
+        var route = shuttleService.getRoute(id);
+        // 입력하던 사이에 버스가 늘거나 줄었으면 시각을 맞춰 넣을 수 없어 저장된 값을 보여준다.
+        boolean canRestore = form != null && form.times() != null && form.times().size() == route.form().times().size();
+        model.addAttribute("route", route);
+        model.addAttribute("form", canRestore ? form : route.form());
+        return "admin/shuttle-form";
+    }
+
+    @GetMapping("/shuttles/periods/new")
+    public String newShuttlePeriod(Model model) {
+        return periodForm(null, new PeriodForm("", List.of(ShuttleType.CIRCULAR_BUS, ShuttleType.SCHOOL_BUS), null, null, null), model);
+    }
+
+    @PostMapping("/shuttles/periods/new")
+    public String createShuttlePeriod(@RequestParam("step") Step step, PeriodForm form, Model model,
+                                      RedirectAttributes redirect) {
+        if (step == Step.EDIT) {
+            return periodForm(null, form, model);
+        }
+        try {
+            if (step == Step.CHECK) {
+                return shuttleConfirm("운행 기간 추가", shuttleService.previewNewPeriods(form), fieldsOf(form), model);
+            }
+            shuttleService.createPeriods(form);
+        } catch (BusinessException exception) {
+            model.addAttribute("error", exception.getMessage());
+            return periodForm(null, form, model);
+        }
+        redirect.addFlashAttribute("notice", "운행 기간을 추가했어요.");
+        return "redirect:/admin/shuttles";
+    }
+
+    @GetMapping("/shuttles/periods/{type}/{startDate}")
+    public String editShuttlePeriod(@PathVariable("type") ShuttleType type,
+                                    @PathVariable("startDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                                    Model model) {
+        PeriodView period = shuttleService.getPeriod(type, startDate);
+        return periodForm(period, period.toForm(), model);
+    }
+
+    @PostMapping("/shuttles/periods/{type}/{startDate}")
+    public String updateShuttlePeriod(@PathVariable("type") ShuttleType type,
+                                      @PathVariable("startDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                                      @RequestParam("step") Step step, PeriodForm form, Model model,
+                                      RedirectAttributes redirect) {
+        PeriodView period = shuttleService.getPeriod(type, startDate);
+        if (step == Step.EDIT) {
+            return periodForm(period, form, model);
+        }
+        try {
+            if (step == Step.CHECK) {
+                return shuttleConfirm("운행 기간 수정", shuttleService.previewPeriod(type, startDate, form), fieldsOf(form), model);
+            }
+            shuttleService.updatePeriod(type, startDate, form);
+        } catch (BusinessException exception) {
+            model.addAttribute("error", exception.getMessage());
+            return periodForm(period, form, model);
+        }
+        redirect.addFlashAttribute("notice", "운행 기간을 수정했어요.");
+        return "redirect:/admin/shuttles";
+    }
+
+    @PostMapping("/shuttles/periods/{type}/{startDate}/delete")
+    public String deleteShuttlePeriod(@PathVariable("type") ShuttleType type,
+                                      @PathVariable("startDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                                      RedirectAttributes redirect) {
+        shuttleService.deletePeriod(type, startDate);
+        redirect.addFlashAttribute("notice", "운행 기간을 지웠어요.");
+        return "redirect:/admin/shuttles";
+    }
+
+    private static String periodForm(PeriodView period, PeriodForm form, Model model) {
+        model.addAttribute("period", period);
+        model.addAttribute("form", form);
+        return "admin/shuttle-period-form";
+    }
+
+    private static List<Field> fieldsOf(PeriodForm form) {
+        List<Field> fields = new ArrayList<>(List.of(new Field("name", form.name()),
+                new Field("startDate", form.startDate()), new Field("endDate", form.endDate()),
+                new Field("snapshot", form.snapshot())));
+        if (form.types() != null) {
+            form.types().forEach(type -> fields.add(new Field("types", type)));
+        }
+        return fields;
+    }
+
+    /** 저장하기 전에 바뀌는 내용을 보여준다. 입력한 값은 fields에 담아 다시 보낸다. */
+    private static String shuttleConfirm(String target, List<Change> changes, List<Field> fields, Model model) {
+        model.addAttribute("target", target);
+        model.addAttribute("changes", changes);
+        model.addAttribute("fields", fields);
+        return "admin/shuttle-confirm";
+    }
+
     @GetMapping("/versions")
     public String versions(Model model) {
         model.addAttribute("versions", versionService.findAll());
@@ -284,6 +427,14 @@ public class AdminController {
 
     private static Pageable pageOf(int page) {
         return PageRequest.of(Math.max(page, 0), PAGE_SIZE);
+    }
+
+    /** 입력, 변경 내용 확인, 저장 중 다음에 할 일 */
+    public enum Step {
+        EDIT, CHECK, SAVE
+    }
+
+    public record Field(String name, Object value) {
     }
 
     public record Counts(long lounge, long nickname, long dataReport, long chatReport, long suggestion) {

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page(${route.name()}, 'shuttles', ~{::section})}">
+<body>
+<section>
+  <form class="form" method="post" th:action="@{/admin/shuttles/{id}(id=${route.id()})}">
+    <input type="hidden" name="snapshot" th:value="${form.snapshot()}">
+    <div class="card form">
+      <label>안내문 <small>노선 상세 화면에 보여요. 없으면 비워 두세요.</small>
+        <textarea name="note" maxlength="100" rows="3" th:text="${form.note()}"></textarea></label>
+      <fieldset>
+        <legend>운행 요일</legend>
+        <div class="toggles">
+          <label th:each="day : ${route.days()}">
+            <input type="checkbox" name="days" th:value="${day.value()}"
+                   th:checked="${form.days() != null and form.days().contains(day.value())}"><span th:text="${day.name()}"></span></label>
+        </div>
+      </fieldset>
+    </div>
+      <div class="card" th:each="bus : ${route.buses()}">
+        <strong class="numbers" th:text="${bus.departureTime() + ' 출발'}"></strong>
+        <span class="meta" style="display: inline" th:text="${bus.name()}"></span>
+        <label class="stop" th:each="stop : ${bus.stops()}">
+          <input type="time" name="times" required th:data-saved="${stop.time()}" th:value="${form.times()[stop.index()]}">
+          <span th:text="${stop.name()}"></span></label>
+      </div>
+    <div class="actions">
+      <a class="button" href="/admin/shuttles">취소</a>
+      <button class="primary" name="step" value="CHECK">변경 내용 확인</button>
+    </div>
+  </form>
+</section>
+</body>
+</html>

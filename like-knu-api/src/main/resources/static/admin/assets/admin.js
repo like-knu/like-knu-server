@@ -13,3 +13,10 @@ document.addEventListener('submit', (event) => {
 window.addEventListener('pageshow', () => {
   document.querySelectorAll('form').forEach((form) => delete form.dataset.sent);
 });
+
+// 저장된 값과 달라진 칸을 표시한다.
+document.querySelectorAll('input[data-saved]').forEach((input) => {
+  const mark = () => input.classList.toggle('changed', input.value !== input.dataset.saved);
+  input.addEventListener('input', mark);
+  mark();
+});

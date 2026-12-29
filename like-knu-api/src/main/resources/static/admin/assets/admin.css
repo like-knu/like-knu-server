@@ -90,6 +90,7 @@ h2 { margin: 28px 0 10px; font-size: 16px; }
   font-weight: 700;
   line-height: 20px;
   text-align: center;
+  white-space: nowrap;
 }
 
 main { max-width: 760px; margin-left: 208px; padding: 24px 28px 60px; }
@@ -199,6 +200,26 @@ input::-webkit-date-and-time-value { text-align: left; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
 .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand-button); }
+
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.heading h2 { margin: 0; }
+/* 카드 밖의 버튼은 바탕과 색이 같아 보이지 않게 된다. */
+.heading .button, section > form:not(.card) > button:not(.primary), section > form:not(.card) > .actions > :not(.primary) { background: var(--container); }
+.numbers { font-variant-numeric: tabular-nums; }
+fieldset { min-width: 0; margin: 16px 0 0; padding: 0; border: 0; }
+legend { padding: 0; font-size: 14px; font-weight: 600; }
+/* 여러 개를 고르는 버튼 */
+.toggles { display: flex; gap: 6px; margin-top: 6px; }
+.toggles label { position: relative; flex: 1; margin: 0; }
+.toggles input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.toggles span { display: block; padding: 9px 4px; border-radius: 12px; background: var(--press); color: var(--sub); text-align: center; }
+.toggles input:checked + span { background: var(--text); color: var(--background); }
+.toggles input:focus-visible + span { outline: 2px solid var(--on-text); outline-offset: 2px; }
+.stop { display: grid; grid-template-columns: 136px minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 8px; font-weight: 400; }
+.stop input[type=time] { min-width: 0; margin: 0; appearance: none; font-variant-numeric: tabular-nums; }
+.stop input.changed { border-color: var(--brand); }
+.change { margin-top: 6px; font-size: 16px; white-space: pre-line; font-variant-numeric: tabular-nums; }
+.change del { color: var(--sub); }
 
 .login { display: grid; place-items: center; min-height: 100vh; padding: 20px; }
 .login .card { width: 100%; max-width: 360px; padding: 28px 24px; }

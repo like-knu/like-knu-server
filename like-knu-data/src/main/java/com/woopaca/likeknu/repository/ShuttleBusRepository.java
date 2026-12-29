@@ -11,4 +11,7 @@ public interface ShuttleBusRepository extends JpaRepository<ShuttleBus, String> 
 
     @EntityGraph(attributePaths = "shuttleTimes")
     List<ShuttleBus> findByShuttle(Shuttle shuttle);
+
+    @EntityGraph(attributePaths = "shuttleTimes")
+    List<ShuttleBus> findAllBy();
 }
