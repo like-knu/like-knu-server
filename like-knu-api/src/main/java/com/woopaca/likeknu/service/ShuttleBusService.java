@@ -3,10 +3,13 @@ package com.woopaca.likeknu.service;
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.controller.dto.shuttlebus.ShuttleBusesArrivalTimeResponse;
 import com.woopaca.likeknu.controller.dto.shuttlebus.ShuttleListResponse;
+import com.woopaca.likeknu.controller.dto.shuttlebus.ShuttleOperationResponse;
 import com.woopaca.likeknu.entity.Shuttle;
 import com.woopaca.likeknu.entity.ShuttleBus;
+import com.woopaca.likeknu.entity.ShuttlePeriod;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.repository.ShuttleBusRepository;
+import com.woopaca.likeknu.repository.ShuttlePeriodRepository;
 import com.woopaca.likeknu.repository.ShuttleRepository;
 import com.woopaca.likeknu.utils.DateTimeUtils;
 import org.springframework.stereotype.Service;
@@ -24,12 +27,18 @@ import java.util.Locale;
 @Service
 public class ShuttleBusService {
 
+    private static final String VACATION_MESSAGE = "방학 중 운행 없음";
+    private static final String ENDED_MESSAGE = "이번 학기 운행 종료";
+
     private final ShuttleRepository shuttleRepository;
     private final ShuttleBusRepository shuttleBusRepository;
+    private final ShuttlePeriodRepository shuttlePeriodRepository;
 
-    public ShuttleBusService(ShuttleRepository shuttleRepository, ShuttleBusRepository shuttleBusRepository) {
+    public ShuttleBusService(ShuttleRepository shuttleRepository, ShuttleBusRepository shuttleBusRepository,
+                             ShuttlePeriodRepository shuttlePeriodRepository) {
         this.shuttleRepository = shuttleRepository;
         this.shuttleBusRepository = shuttleBusRepository;
+        this.shuttlePeriodRepository = shuttlePeriodRepository;
     }
 
     /**
@@ -42,12 +51,19 @@ public class ShuttleBusService {
         List<Shuttle> shuttles = shuttleRepository.findByCampusesContains(campus);
         shuttles.sort(Comparator.comparing(Shuttle::getSequence));
 
+        List<ShuttlePeriod> periods = shuttlePeriodRepository.findAll();
+
         List<ShuttleListResponse> routeList = new ArrayList<>();
         for (Shuttle shuttle : shuttles) {
             LocalDateTime nextDepartureDateTime = shuttle.getNextDepartureDateTime();
-            String departureTimeMessage = generateDepartureTimeMessage(nextDepartureDateTime);
+            ShuttleOperationResponse operation = ShuttleOperationResponse.of(
+                    periods.stream().filter(period -> period.getShuttleType() == shuttle.getShuttleType()).toList(),
+                    nextDepartureDateTime.toLocalDate(), LocalDate.now());
+            String departureTimeMessage = operation.hasNextDeparture()
+                    ? generateDepartureTimeMessage(nextDepartureDateTime)
+                    : operation.isOperating() ? ENDED_MESSAGE : VACATION_MESSAGE;
 
-            ShuttleListResponse shuttleListResponse = ShuttleListResponse.of(shuttle, departureTimeMessage);
+            ShuttleListResponse shuttleListResponse = ShuttleListResponse.of(shuttle, departureTimeMessage, operation);
             routeList.add(shuttleListResponse);
         }
 

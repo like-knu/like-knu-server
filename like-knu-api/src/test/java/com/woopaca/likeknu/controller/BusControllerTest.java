@@ -6,6 +6,7 @@ import com.woopaca.likeknu.controller.dto.citybus.CityBusesArrivalTimeResponse;
 import com.woopaca.likeknu.controller.dto.citybus.CityBusesResponse;
 import com.woopaca.likeknu.controller.dto.shuttlebus.ShuttleBusesArrivalTimeResponse;
 import com.woopaca.likeknu.controller.dto.shuttlebus.ShuttleListResponse;
+import com.woopaca.likeknu.controller.dto.shuttlebus.ShuttleOperationResponse;
 import com.woopaca.likeknu.entity.CityBus;
 import com.woopaca.likeknu.entity.Route;
 import com.woopaca.likeknu.entity.Shuttle;
@@ -26,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -86,7 +88,8 @@ class BusControllerTest {
         Shuttle shuttle = ShuttleBusFixture.createShuttle();
 
         given(shuttleBusService.getRouteList(any(Campus.class)))
-                .willReturn(List.of(ShuttleListResponse.of(shuttle, "next")));
+                .willReturn(List.of(ShuttleListResponse.of(shuttle, "next",
+                        new ShuttleOperationResponse(true, true, "2학기", LocalDate.of(2026, 9, 1), LocalDate.of(2026, 12, 18), null))));
 
         mockMvc.perform(get("/api/buses/shuttle-bus/routes")
                         .queryParam("campus", Campus.SINGWAN.name()))
@@ -96,7 +99,12 @@ class BusControllerTest {
                         jsonPath("$.data.body[*].shuttleId").hasJsonPath(),
                         jsonPath("$.data.body[*].shuttleName").hasJsonPath(),
                         jsonPath("$.data.body[*].note").hasJsonPath(),
-                        jsonPath("$.data.body[*].nextDepartureTime").hasJsonPath()
+                        jsonPath("$.data.body[*].nextDepartureTime").hasJsonPath(),
+                        jsonPath("$.data.body[0].shuttleType").value("SCHOOL_BUS"),
+                        jsonPath("$.data.body[0].operatingDays[0]").value("MONDAY"),
+                        jsonPath("$.data.body[0].departureTimes").isArray(),
+                        jsonPath("$.data.body[0].operation.isOperating").value(true),
+                        jsonPath("$.data.body[0].operation.endDate").value("2026-12-18")
                 );
     }
 
