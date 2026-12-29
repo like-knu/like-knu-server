@@ -51,9 +51,11 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.TextStyle;
 import java.time.LocalTime;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -690,6 +692,23 @@ class ChatToolsTest {
         return AnnouncementContent.builder().announcementId(announcement.getId())
                 .title(announcement.getAnnouncementTitle()).content("").attachments(List.of())
                 .deleted(true).fetchedAt(fetchedAt).build();
+    }
+
+    @DisplayName("진행 중인 공지의 신청 기간에 날짜와 요일이 맞지 않으면 알린다")
+    @Test
+    void should_explain_when_periodHasWrongWeekday() {
+        LocalDate deadline = today.plusDays(6);
+        Announcement announcement = saveAnnouncement("창업 공모전", Category.STUDENT_NEWS, Campus.ALL, null, 0);
+        String wrong = "%d. %d. %d.(%s)".formatted(deadline.getYear(), deadline.getMonthValue(), deadline.getDayOfMonth(),
+                deadline.plusDays(1).getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN));
+        when(contentReader.read(announcement)).thenReturn(Optional.of(AnnouncementContent.builder()
+                .announcementId(announcement.getId()).title("창업 공모전").content("신청기한: ~ " + wrong + "까지")
+                .attachments(List.of()).fetchedAt(LocalDateTime.now()).build()));
+
+        assertThat(chatTools.searchAnnouncements("공모전", null, null, null, true, context))
+                .isInstanceOfSatisfying(AnnouncementSearch.class, found -> assertThat(found.announcements())
+                        .singleElement().satisfies(item -> assertThat(item.periods()).hasSize(2).last().asString()
+                                .contains(wrong, "문의처에 확인")));
     }
 
     @DisplayName("전에 저장한 본문으로 답할 때는 읽은 날짜와 바뀌었을 수 있다는 것을 알린다")
