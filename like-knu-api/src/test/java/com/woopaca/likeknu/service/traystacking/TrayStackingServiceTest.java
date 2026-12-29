@@ -5,6 +5,7 @@ import com.woopaca.likeknu.admin.AdminLinks;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse.CampusScore;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse.Ranker;
+import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingRankingResponse;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.external.slack.SlackClient;
@@ -172,6 +173,36 @@ class TrayStackingServiceTest {
     }
 
     @Test
+    @DisplayName("전체 순위를 50명씩 나눠 주고, 어느 페이지에서나 내 순위와 위치를 알려준다")
+    void showsWholeRankingByPage() {
+        for (int i = 0; i < 60; i++) {
+            play("p" + i, Campus.SINGWAN, i < 2 ? 100 : 100 - i, 0, MONDAY);
+        }
+        play("old", Campus.SINGWAN, 150, 0, MONDAY.minusWeeks(1));
+
+        TrayStackingRankingResponse first = ranking("p54", 1);
+        assertThat(first.playerCount()).isEqualTo(60);
+        assertThat(first.rankers()).hasSize(50);
+        assertThat(first.rankers()).extracting(Ranker::rank).startsWith(1, 1, 3).endsWith(50);
+        assertThat(first.rankers()).noneMatch(Ranker::isMine);
+        assertThat(first.hasNext()).isTrue();
+        assertThat(first.me().rank()).isEqualTo(55);
+        assertThat(first.myIndex()).isEqualTo(54);
+
+        TrayStackingRankingResponse second = ranking("p54", 2);
+        assertThat(second.rankers()).extracting(Ranker::rank)
+                .containsExactly(51, 52, 53, 54, 55, 56, 57, 58, 59, 60);
+        assertThat(second.rankers().get(4).isMine()).isTrue();
+        assertThat(second.hasNext()).isFalse();
+
+        assertThat(ranking("p54", 3).rankers()).isEmpty();
+        assertThat(ranking("p54", 3).hasNext()).isFalse();
+        assertThat(ranking("p54", 0).rankers()).isEqualTo(first.rankers());
+        assertThat(ranking("old", 1).me()).isNull();
+        assertThat(ranking(null, 1).myIndex()).isNull();
+    }
+
+    @Test
     @DisplayName("걸린 시간에 비해 층수가 지나치거나 시작하지 않은 판의 기록, 등록되지 않은 기기는 받지 않는다")
     void rejectsImpossibleRecords() {
         register("me");
@@ -202,6 +233,10 @@ class TrayStackingServiceTest {
 
     private TrayStackingLeaderboardResponse leaderboard(String deviceId, LocalDateTime now) {
         return trayStackingService.getLeaderboardAt(deviceId, now.toLocalDate());
+    }
+
+    private TrayStackingRankingResponse ranking(String deviceId, int page) {
+        return trayStackingService.getRankingAt(deviceId, page, MONDAY.toLocalDate());
     }
 
     private void play(String deviceId, Campus campus, int floors, int perfects, LocalDateTime finishedAt) {

@@ -6,6 +6,7 @@ import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardRe
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse.LastWeek;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse.MyRank;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse.Ranker;
+import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingRankingResponse;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingRoundResponse;
 import com.woopaca.likeknu.entity.TrayStackingPlayer;
 import com.woopaca.likeknu.entity.TrayStackingRecord;
@@ -45,6 +46,7 @@ public class TrayStackingService {
     private static final int MAX_FLOORS = 200;
     private static final int TOP_LIMIT = 20;
     private static final int NEARBY_RANGE = 2;
+    private static final int RANKING_PAGE_SIZE = 50;
 
     private final DeviceRepository deviceRepository;
     private final TrayStackingPlayerRepository playerRepository;
@@ -113,17 +115,9 @@ public class TrayStackingService {
                 .toList();
         Optional<WeeklyRanking.Entry> mine = ranking.find(viewerDeviceId);
 
-        Map<String, TrayStackingPlayer> players = playerRepository.findAllById(
-                        Stream.of(top, nearby, champions, mine.stream().toList())
-                                .flatMap(List::stream)
-                                .map(WeeklyRanking.Entry::deviceId)
-                                .distinct()
-                                .toList())
-                .stream()
-                .collect(Collectors.toMap(TrayStackingPlayer::getDeviceId, Function.identity()));
-        Function<WeeklyRanking.Entry, Ranker> toRanker = entry -> new Ranker(
-                entry.rank(), players.get(entry.deviceId()).getNickname(), toResponse(entry.campus()),
-                entry.score(), entry.perfects(), entry.deviceId().equals(viewerDeviceId));
+        Map<String, TrayStackingPlayer> players = findPlayers(
+                Stream.of(top, nearby, champions, mine.stream().toList()).flatMap(List::stream));
+        Function<WeeklyRanking.Entry, Ranker> toRanker = entry -> toRanker(entry, players, viewerDeviceId);
 
         return new TrayStackingLeaderboardResponse(
                 weekStart,
@@ -141,6 +135,44 @@ public class TrayStackingService {
                         ? null
                         : new LastWeek(lastRanking.findWinnerCampus().map(TrayStackingService::toResponse).orElse(null), champions.stream().map(toRanker).toList())
         );
+    }
+
+    /**
+     * @param page 1부터 시작한다.
+     */
+    public TrayStackingRankingResponse getRanking(String viewerDeviceId, int page) {
+        return getRankingAt(viewerDeviceId, page, LocalDate.now(SEOUL));
+    }
+
+    TrayStackingRankingResponse getRankingAt(String viewerDeviceId, int page, LocalDate today) {
+        WeeklyRanking ranking = WeeklyRanking.of(recordRepository.findAllByWeekStart(getWeekStart(today)));
+        List<WeeklyRanking.Entry> entries = ranking.entries();
+        long offset = (Math.max(page, 1) - 1L) * RANKING_PAGE_SIZE;
+        List<WeeklyRanking.Entry> pageEntries = entries.stream().skip(offset).limit(RANKING_PAGE_SIZE).toList();
+        Optional<WeeklyRanking.Entry> mine = ranking.find(viewerDeviceId);
+
+        Map<String, TrayStackingPlayer> players = findPlayers(Stream.concat(pageEntries.stream(), mine.stream()));
+        return new TrayStackingRankingResponse(
+                entries.size(),
+                pageEntries.stream().map(entry -> toRanker(entry, players, viewerDeviceId)).toList(),
+                offset + pageEntries.size() < entries.size() && !pageEntries.isEmpty(),
+                mine.map(entry -> toRanker(entry, players, viewerDeviceId)).orElse(null),
+                mine.map(entries::indexOf).orElse(null)
+        );
+    }
+
+    private Map<String, TrayStackingPlayer> findPlayers(Stream<WeeklyRanking.Entry> entries) {
+        List<String> deviceIds = entries.map(WeeklyRanking.Entry::deviceId).distinct().toList();
+        return playerRepository.findAllById(deviceIds).stream()
+                .collect(Collectors.toMap(TrayStackingPlayer::getDeviceId, Function.identity()));
+    }
+
+    private static Ranker toRanker(
+            WeeklyRanking.Entry entry, Map<String, TrayStackingPlayer> players, String viewerDeviceId
+    ) {
+        return new Ranker(
+                entry.rank(), players.get(entry.deviceId()).getNickname(), toResponse(entry.campus()),
+                entry.score(), entry.perfects(), entry.deviceId().equals(viewerDeviceId));
     }
 
     private static MyRank toMyRank(WeeklyRanking.Entry entry, TrayStackingPlayer player, LocalDate today) {
