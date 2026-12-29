@@ -84,6 +84,7 @@ public class ChatTools {
             + "이 공지에는 적혀 있지 않다고 답하고, 원문을 확인하라고 안내한다. 다른 공지의 내용으로 대신 답하지 않는다.";
     private static final String IF_NOT_FOUND_IN_BODY = "물어본 내용이 이 본문에 없으면 아직 답하지 않는다. read_attachments로 "
             + "이 공지의 첨부파일을 읽은 뒤에 답한다.";
+    private static final String IMAGE_STATUS = "이미지를 읽고 있어요";
     private static final String REFUND_NOTICE = "'" + AnnouncementRefund.MARK
             + "'은 앱이 붙인 설명이다. 그대로 옮겨 적지 말고 내용에 맞게 답한다.";
     /** 본문이 이보다 짧으면 대부분 자세한 내용이 첨부파일이나 이미지에 있어 함께 읽는다. */
@@ -343,7 +344,7 @@ public class ChatTools {
     }
 
     @Tool(name = "read_attachments", description = """
-            공지에 붙은 PDF와 한글 문서의 글자를 읽는다. 이미지는 읽지 못하므로 jpg, png는 read_announcement로 읽는다. \
+            공지에 붙은 PDF와 한글 문서의 글자를 읽는다. jpg, png 같은 이미지는 읽지 못한다. \
             read_announcement로 읽은 본문에 물어본 내용이 없고, 첨부파일을 아직 읽지 않았다고 나올 때만 쓴다.""")
     public Object readAttachments(
             @ToolParam(description = "search_announcements 결과의 number") int number,
@@ -367,6 +368,39 @@ public class ChatTools {
                 notices.add(REFUND_NOTICE);
             }
             return new AttachmentDetail(announcement.getAnnouncementTitle(),
+                    formatDate(announcement.getAnnouncementDate()), notices.isEmpty() ? null : String.join(" ", notices),
+                    addPercents(text), ifNotFound(announcement, session));
+        });
+    }
+
+    @Tool(name = "read_images", description = """
+            공지 이미지의 글자를 읽는다. 학생이 이미지에 적힌 내용을 물었고, read_announcement 결과에 이미지를 아직 읽지 \
+            않았다고 나올 때만 쓴다.""")
+    public Object readImages(
+            @ToolParam(description = "search_announcements 결과의 number") int number,
+            ToolContext context
+    ) {
+        return run(context, IMAGE_STATUS, session -> {
+            Announcement announcement = session.findAnnouncementId(number)
+                    .flatMap(announcementRepository::findById)
+                    .orElse(null);
+            if (announcement == null) {
+                return new Notice("이 번호의 공지가 없다. 먼저 search_announcements로 찾는다.");
+            }
+            session.addSource(ChatSource.announcement(announcement));
+            if (AnnouncementAttachmentReader.isPeopleListTitle(announcement.getAnnouncementTitle())) {
+                return new Notice(describePeopleList(announcement, session));
+            }
+            AnnouncementImageContent image = readImages(announcement, session).orElse(null);
+            List<String> notices = new ArrayList<>(describeImage(image));
+            String original = image == null ? "" : image.getContent();
+            notices.addAll(describeMismatches(original, announcement));
+            String text = AnnouncementRefund.describeAttachment(
+                    original, announcement.getAnnouncementDate(), LocalDate.now());
+            if (!text.equals(original)) {
+                notices.add(REFUND_NOTICE);
+            }
+            return new ImageDetail(announcement.getAnnouncementTitle(),
                     formatDate(announcement.getAnnouncementDate()), notices.isEmpty() ? null : String.join(" ", notices),
                     addPercents(text), ifNotFound(announcement, session));
         });
@@ -623,7 +657,10 @@ public class ChatTools {
         if (AnnouncementContentReader.isOutdated(content, announcement)) {
             notices.add(describeOutdated(content));
         }
-        CompletableFuture<Optional<AnnouncementImageContent>> images = readImages(announcement, content, session);
+        boolean isPeopleList = AnnouncementAttachmentReader.isPeopleListTitle(announcement.getAnnouncementTitle());
+        boolean isImageRead = content.isHasImage() && !isPeopleList && content.getContent().length() <= SHORT_CONTENT;
+        CompletableFuture<Optional<AnnouncementImageContent>> images = isImageRead
+                ? startReadingImages(announcement, session) : CompletableFuture.completedFuture(Optional.empty());
         String attachmentText = null;
         if (isRead) {
             session.showStatus("첨부파일을 읽고 있어요");
@@ -637,8 +674,12 @@ public class ChatTools {
         }
         AnnouncementImageContent image = images.join().orElse(null);
         String imageText = image == null || image.getContent().isEmpty() ? null : image.getContent();
-        if (!hasText && attachmentText == null && imageText == null) {
+        if (content.isHasImage() && isPeopleList) {
+            notices.add(describePeopleList(announcement, session));
+        } else if (!hasText && attachmentText == null && imageText == null) {
             notices.add("본문이 이미지나 첨부파일로만 되어 있어 읽을 수 없다. 내용을 추측하지 말고 원문을 확인하라고 안내한다.");
+        } else if (content.isHasImage() && !isImageRead) {
+            notices.add("이미지는 아직 읽지 않았다. 학생이 이미지에 적힌 내용을 물었으면 read_images로 읽는다.");
         } else if (content.isHasImage()) {
             notices.addAll(describeImage(image));
         }
@@ -666,29 +707,32 @@ public class ChatTools {
                 isReadable && !isRead ? IF_NOT_FOUND_IN_BODY : ifNotFound(announcement, session));
     }
 
-    /**
-     * 첨부파일을 기다리는 동안 함께 읽는다.
-     *
-     * @return 이미지의 글자. 본문이 길거나 당첨자 발표처럼 이름이 나열됐을 수 있는 공지면 읽지 않으므로 비어 있다.
-     */
-    private CompletableFuture<Optional<AnnouncementImageContent>> readImages(
-            Announcement announcement, AnnouncementContent content, ChatToolSession session) {
-        if (!content.isHasImage() || content.getContent().length() > SHORT_CONTENT
-                || AnnouncementAttachmentReader.isPeopleListTitle(announcement.getAnnouncementTitle())) {
-            return CompletableFuture.completedFuture(Optional.empty());
-        }
-        session.showStatus("이미지를 읽고 있어요");
-        return Mono.fromCallable(() -> {
-                    long startedAt = System.nanoTime();
-                    try {
-                        return imageReader.read(announcement, session.meter(), session.imageWait());
-                    } finally {
-                        session.waitedForImages(Duration.ofNanos(System.nanoTime() - startedAt));
-                    }
-                })
+    /** 읽지 않은 것을 읽지 못했다고 하면 AI가 이미지를 아예 읽을 수 없다고 답한다. */
+    private static String describePeopleList(Announcement announcement, ChatToolSession session) {
+        return "이 공지의 이미지는 이름이 나열된 명단일 수 있어 읽지 않았다. 이미지를 읽을 수 없다고 하지 말고, 이 공지의 이미지는 명단일 수 "
+                + "있어 읽지 않는다고 말한다. 내용을 추측하지 말고 원문을 확인하라고 안내한다."
+                + (session.isAsked(announcement.getId()) ? ""
+                : " 답하기 전에 같은 행사의 모집이나 안내 공지를 찾아 read_announcement로 읽고, 거기에 있는 내용을 알려 준다.");
+    }
+
+    /** 첨부파일을 기다리는 동안 함께 읽는다. */
+    private CompletableFuture<Optional<AnnouncementImageContent>> startReadingImages(
+            Announcement announcement, ChatToolSession session) {
+        session.showStatus(IMAGE_STATUS);
+        return Mono.fromCallable(() -> readImages(announcement, session))
                 .subscribeOn(Schedulers.boundedElastic())
                 .onErrorReturn(Optional.empty())
                 .toFuture();
+    }
+
+    /** @return 이미지의 글자. 이 답변에서 이미지를 기다릴 수 있는 시간을 다 썼거나 읽지 못했으면 비어 있다. */
+    private Optional<AnnouncementImageContent> readImages(Announcement announcement, ChatToolSession session) {
+        long startedAt = System.nanoTime();
+        try {
+            return imageReader.read(announcement, session.meter(), session.imageWait());
+        } finally {
+            session.waitedForImages(Duration.ofNanos(System.nanoTime() - startedAt));
+        }
     }
 
     /** @param image 이미지를 읽지 못했으면 null */
@@ -975,6 +1019,9 @@ public class ChatTools {
 
     record AttachmentDetail(String title, String postedDate, String notice, String attachmentContent,
                             String ifNotFound) {
+    }
+
+    record ImageDetail(String title, String postedDate, String notice, String imageContent, String ifNotFound) {
     }
 
     record Notice(String notice) {
