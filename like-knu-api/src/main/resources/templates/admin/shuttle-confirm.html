@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('변경 내용 확인', 'shuttles', ~{::section})}">
+<body>
+<section>
+  <h2 class="top" style="margin-top: 0" th:text="${target}"></h2>
+  <article class="card" th:each="change : ${changes}">
+    <p class="meta numbers" th:text="${change.target()}"></p>
+    <p class="change" th:if="${change.before() != null}"><del th:text="${change.before()}"></del></p>
+    <p class="change"><strong th:text="${change.after()}"></strong></p>
+  </article>
+  <p class="meta">저장하면 앱에 바로 반영돼요.</p>
+  <form method="post" th:action="@{''}">
+    <input type="hidden" th:each="field : ${fields}" th:name="${field.name()}" th:value="${field.value()}">
+    <div class="actions">
+      <button name="step" value="EDIT">돌아가기</button>
+      <button class="primary" name="step" value="SAVE">저장</button>
+    </div>
+  </form>
+</section>
+</body>
+</html>

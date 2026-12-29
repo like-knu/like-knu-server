@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('셔틀버스', 'shuttles', ~{::section})}">
+<body>
+<section>
+  <div class="heading">
+    <h2>운행 기간</h2>
+    <a class="button" href="/admin/shuttles/periods/new">기간 추가</a>
+  </div>
+  <p class="empty" th:if="${periods.empty}">등록한 운행 기간이 없어요. 앱에는 계속 운행하는 것으로 보여요.</p>
+  <a class="card line" th:each="period : ${periods}"
+     th:href="@{/admin/shuttles/periods/{type}/{start}(type=${period.type()},start=${period.startDate()})}">
+    <span>
+      <strong th:text="${period.name()}"></strong>
+      <span class="meta" style="display: block" th:text="${period.typeName() + ' · ' + period.dates()}"></span>
+    </span>
+    <span class="badge" th:classappend="${period.status().name() == 'OPERATING'} ? 'on'" th:text="${period.status().description}"></span>
+  </a>
+  <th:block th:each="group : ${groups}">
+    <h2 th:text="${group.name()}"></h2>
+    <a class="card" th:each="route : ${group.routes()}" th:href="@{/admin/shuttles/{id}(id=${route.id()})}">
+      <strong th:text="${route.name()}"></strong>
+      <span class="meta numbers" th:text="${#strings.listJoin(route.departureTimes(), '  ')}" style="white-space: pre-wrap"></span>
+    </a>
+  </th:block>
+</section>
+</body>
+</html>

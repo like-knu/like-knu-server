@@ -72,6 +72,11 @@ public class Shuttle {
         this.operatingDays = operatingDays;
     }
 
+    public void updateOperation(String note, EnumSet<DayOfWeek> operatingDays) {
+        this.note = note;
+        this.operatingDays = operatingDays;
+    }
+
     public LocalDateTime getNextDepartureDateTime() {
         if (isAvailableToday()) {
             LocalTime todayNextDepartureTime = shuttleBuses.stream()

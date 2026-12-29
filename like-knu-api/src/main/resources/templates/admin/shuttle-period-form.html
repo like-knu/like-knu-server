@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: page(${period == null ? '운행 기간 추가' : '운행 기간 수정'}, 'shuttles', ~{::section})}">
+<body>
+<section>
+  <form class="card form" method="post"
+        th:action="${period == null} ? @{/admin/shuttles/periods/new} : @{/admin/shuttles/periods/{type}/{start}(type=${period.type()},start=${period.startDate()})}">
+    <input type="hidden" name="snapshot" th:if="${period != null}" th:value="${form.snapshot()}">
+    <label>학기 이름
+      <input name="name" maxlength="20" required placeholder="1학기" autocomplete="off" th:value="${form.name()}"></label>
+    <fieldset th:if="${period == null}">
+      <legend>적용할 버스</legend>
+      <div class="toggles">
+        <label><input type="checkbox" name="types" value="CIRCULAR_BUS"
+                      th:checked="${form.types() != null and #strings.contains(form.types(), 'CIRCULAR_BUS')}"><span>순환버스</span></label>
+        <label><input type="checkbox" name="types" value="SCHOOL_BUS"
+                      th:checked="${form.types() != null and #strings.contains(form.types(), 'SCHOOL_BUS')}"><span>등교버스</span></label>
+      </div>
+    </fieldset>
+    <p class="reason" th:if="${period != null}" th:text="${period.typeName() + '의 운행 기간이에요.'}"></p>
+    <div class="row">
+      <label>첫 운행일
+        <input type="date" name="startDate" required th:value="${form.startDate()}"></label>
+      <label>마지막 운행일
+        <input type="date" name="endDate" required th:value="${form.endDate()}"></label>
+    </div>
+    <div class="actions">
+      <a class="button" href="/admin/shuttles">취소</a>
+      <button class="primary" name="step" value="CHECK">변경 내용 확인</button>
+    </div>
+  </form>
+  <form method="post" th:if="${period != null and period.status().name() == 'SCHEDULED'}"
+        th:action="@{/admin/shuttles/periods/{type}/{start}/delete(type=${period.type()},start=${period.startDate()})}">
+    <button class="danger" th:data-confirm="${period.typeName() + '의 ' + period.name() + ' 운행 기간을 지울까요?'}">운행 기간 지우기</button>
+  </form>
+</section>
+</body>
+</html>

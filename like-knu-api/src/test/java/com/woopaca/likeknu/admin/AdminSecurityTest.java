@@ -95,7 +95,9 @@ class AdminSecurityTest {
                 .andExpect(redirectedUrl("/admin/login"));
         mockMvc.perform(get("/admin/login")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("name=\"_csrf\"")));
-        mockMvc.perform(get("/admin/assets/admin.css")).andExpect(status().isOk());
+        for (String asset : List.of("admin.css", "favicon.png", "favicon.svg", "apple-touch-icon.png")) {
+            mockMvc.perform(get("/admin/assets/" + asset)).andExpect(status().isOk());
+        }
 
         mockMvc.perform(post("/admin/login").session(session).with(csrf())
                         .param("username", "test").param("password", "wrong"))
