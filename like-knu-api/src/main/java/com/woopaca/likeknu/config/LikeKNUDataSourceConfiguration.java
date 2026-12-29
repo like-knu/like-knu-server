@@ -21,7 +21,7 @@ import javax.sql.DataSource;
 @Configuration
 @EnableTransactionManagement
 @EnableJpaRepositories(
-        basePackages = "com.woopaca.likeknu",
+        basePackages = {"com.woopaca.likeknu", "com.woopaca.univclub"},
         entityManagerFactoryRef = "likeKnuEntityManagerFactory",
         transactionManagerRef = "likeKnuTransactionManager"
 )
@@ -43,7 +43,7 @@ public class LikeKNUDataSourceConfiguration {
     ) {
         return builder
                 .dataSource(dataSource)
-                .packages("com.woopaca.likeknu")
+                .packages("com.woopaca.likeknu", "com.woopaca.univclub")
                 .persistenceUnit("like-knu")
                 .build();
     }
