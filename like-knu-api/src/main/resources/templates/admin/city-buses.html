@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('버스', 'shuttles', ~{::section})}">
+<body>
+<section>
+  <div class="tabs">
+    <a href="/admin/shuttles"><span>셔틀버스</span></a>
+    <a href="/admin/city-buses" aria-current="true"><span>시내버스</span></a>
+  </div>
+  <p class="meta top">자동으로 갱신되지 않아 직접 고쳐야 하는 노선이에요. 여기에 없는 노선은 자동으로 갱신돼요.</p>
+  <p class="empty" th:if="${groups.empty}">직접 고칠 노선이 없어요.</p>
+  <th:block th:each="group : ${groups}">
+    <h2 th:text="${group.name()}"></h2>
+    <article class="card line" th:each="route : ${group.routes()}">
+      <div>
+        <strong th:text="${route.name()}"></strong>
+        <p class="meta" th:text="${route.departureStop() + ' 출발, 버스 ' + route.busCount() + '개, 하루 ' + route.timeCount() + '회'}"></p>
+        <p class="meta" th:if="${route.updatedAt() != null}"
+           th:text="${#temporals.format(route.updatedAt(), 'yyyy년 M월 d일 HH:mm') + '에 수정'}"></p>
+      </div>
+      <div class="actions" style="margin: 0; flex-wrap: nowrap">
+        <a class="button" th:if="${route.updatedAt() != null}" th:href="@{/admin/city-buses/{id}/undo(id=${route.id()})}"
+           th:aria-label="${route.name() + ' 되돌리기'}">되돌리기</a>
+        <a class="button" th:href="@{/admin/city-buses/{id}(id=${route.id()})}"
+           th:aria-label="${route.name() + ' 수정'}">수정</a>
+      </div>
+    </article>
+  </th:block>
+</section>
+</body>
+</html>

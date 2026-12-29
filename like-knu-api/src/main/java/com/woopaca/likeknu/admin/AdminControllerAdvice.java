@@ -17,7 +17,7 @@ import java.util.Map;
 /** 앱 API와 달리 오류를 어드민 화면으로 보여준다. */
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@ControllerAdvice(assignableTypes = AdminController.class)
+@ControllerAdvice(assignableTypes = {AdminController.class, AdminCityBusController.class})
 public class AdminControllerAdvice {
 
     @ExceptionHandler(BusinessException.class)
