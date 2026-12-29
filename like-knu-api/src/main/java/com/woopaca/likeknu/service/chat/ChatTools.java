@@ -315,8 +315,8 @@ public class ChatTools {
     }
 
     @Tool(name = "read_announcement", description = """
-            search_announcements에서 찾은 공지의 본문을 읽는다. 신청 기간, 대상, 금액, 방법처럼 제목만으로 알 수 없는 \
-            내용을 물으면 쓴다.""")
+            search_announcements에서 찾은 공지의 본문과 이미지의 글자를 읽는다. 신청 기간, 대상, 금액, 방법처럼 제목만으로 \
+            알 수 없는 내용이나 공지 이미지를 물으면 쓴다.""")
     public Object readAnnouncement(
             @ToolParam(description = "search_announcements 결과의 number") int number,
             ToolContext context
@@ -343,8 +343,8 @@ public class ChatTools {
     }
 
     @Tool(name = "read_attachments", description = """
-            공지에 붙은 PDF와 한글 문서의 글자를 읽는다. read_announcement로 읽은 본문에 물어본 내용이 없고, 첨부파일을 \
-            아직 읽지 않았다고 나올 때만 쓴다.""")
+            공지에 붙은 PDF와 한글 문서의 글자를 읽는다. 이미지는 읽지 못하므로 jpg, png는 read_announcement로 읽는다. \
+            read_announcement로 읽은 본문에 물어본 내용이 없고, 첨부파일을 아직 읽지 않았다고 나올 때만 쓴다.""")
     public Object readAttachments(
             @ToolParam(description = "search_announcements 결과의 number") int number,
             ToolContext context
@@ -593,6 +593,7 @@ public class ChatTools {
 
     private List<String> toPeriods(Announcement announcement, AnnouncementContent content) {
         List<String> periods = new ArrayList<>(AnnouncementPeriod.findLines(content.getContent()));
+        periods.addAll(describeMismatches(String.join("\n", periods), announcement));
         if (AnnouncementContentReader.isOutdated(content, announcement)) {
             periods.add(describeOutdated(content));
         }

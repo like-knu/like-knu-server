@@ -1,6 +1,7 @@
 package com.woopaca.likeknu.service.chat;
 
 import com.woopaca.likeknu.service.chat.ChatTurn.AskedAnnouncement;
+import com.woopaca.likeknu.service.chat.ChatTurn.Exchange;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -28,7 +29,11 @@ public class ChatAssistant {
     private static final DateTimeFormatter WEEKDAY_FORMAT = DateTimeFormatter.ofPattern("M/d(E)", Locale.KOREAN);
     private static final int WEEKDAY_DAYS = 35;
 
-    private static final String FOLLOW_UP = " [이전 답변에 나온 공지를 더 물으면 그 공지를 다시 찾아 본문을 읽은 뒤에 답한다.]";
+    private static final String FOLLOW_UP = " [바로 앞 질문: '%s'. 이번 질문이 '지금도?', '왜?'처럼 짧으면 더 앞의 "
+            + "대화가 아니라 바로 앞 질문과 그 답변에 대한 말이다. '지금도?'는 바로 앞 질문을 지금 다시 하는 것으로 보고 답한다. "
+            + "이전 답변에 나온 공지를 더 물으면 그 공지를 다시 찾아 본문을 읽은 뒤에 답한다.]";
+
+    private static final int MAX_PREVIOUS_LENGTH = 100;
 
     private static final String ASKED_ANNOUNCEMENT = " [학생이 보고 있는 공지: number %d, 제목 '%s', 게시일 %s. "
             + "이 공지에 대한 질문이거나 무엇에 대한 것인지 밝히지 않은 질문이면, 검색하지 말고 read_announcement로 이 number의 "
@@ -62,8 +67,18 @@ public class ChatAssistant {
         LocalDateTime now = LocalDateTime.now();
         return "[현재: %s %s, 학생 캠퍼스: %s, 요일표: %s]%s%s%n%s".formatted(ChatTools.formatDate(now.toLocalDate()),
                 now.format(TIME_FORMAT), turn.campus().getName(), listWeekdays(now.toLocalDate()),
-                turn.history().isEmpty() ? "" : FOLLOW_UP, describeAsked(turn.announcement()),
+                describePrevious(turn.history()), describeAsked(turn.announcement()),
                 turn.question());
+    }
+
+    /** 짧게 이어 묻는 질문을 더 앞의 대화에 대한 것으로 오해하지 않게 바로 앞 질문을 짚어 준다. */
+    private static String describePrevious(List<Exchange> history) {
+        if (history.isEmpty()) {
+            return "";
+        }
+        String question = history.get(history.size() - 1).question().replaceAll("\\s+", " ");
+        return FOLLOW_UP.formatted(question.length() <= MAX_PREVIOUS_LENGTH
+                ? question : question.substring(0, MAX_PREVIOUS_LENGTH) + "…");
     }
 
     private static String describeAsked(AskedAnnouncement announcement) {

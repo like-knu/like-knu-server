@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 
 /**
  * 공지 본문에서 "2026. 1. 4.(월)"처럼 날짜와 요일이 맞지 않는 곳을 찾는다. 연도와 요일 중 무엇이 틀렸는지는
- * 알 수 없어 고치지 않는다.
+ * 알 수 없어 고치지 않고, 다음 해로 보면 요일이 맞을 때만 함께 알려 준다.
  */
 final class AnnouncementWeekday {
 
@@ -40,12 +40,22 @@ final class AnnouncementWeekday {
     private static String describeMismatch(MatchResult match, LocalDate postedDate) {
         try {
             LocalDate date = toDate(match.group(1), match.group(2), match.group(3), postedDate);
-            String actual = date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN);
-            return actual.equals(match.group(4)) ? null
-                    : "'" + match.group().strip() + "'(" + date + "은 실제로 " + actual + "요일)";
+            String actual = nameWeekday(date);
+            if (actual.equals(match.group(4))) {
+                return null;
+            }
+            // 연말에 다음 해의 날짜를 올해로 잘못 적는 일이 많다.
+            LocalDate nextYear = date.plusYears(1);
+            boolean isNextYear = date.isBefore(postedDate) && nameWeekday(nextYear).equals(match.group(4));
+            return "'" + match.group().strip() + "'(" + date + "은 실제로 " + actual + "요일"
+                    + (isNextYear ? ", " + nextYear + "이면 요일이 맞음)" : ")");
         } catch (DateTimeException exception) {
             return null;
         }
+    }
+
+    private static String nameWeekday(LocalDate date) {
+        return date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN);
     }
 
     /** @param writtenYear 적혀 있지 않으면 null. 이때는 postedDate에 가장 가까운 해로 본다. */
