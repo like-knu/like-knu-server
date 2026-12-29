@@ -47,6 +47,9 @@ class AnnouncementAttachmentReader {
     /** 합격자나 수상자의 이름과 학번이 적힌 파일은 AI에 보내지 않는다. "신입생(수시합격자) 입실신청 안내문"은 읽는다. */
     private static final Pattern PEOPLE_LIST = Pattern.compile("명단|명부|(?:선발|선정|심사|전형|합격)\\s*결과"
             + "|(?:합격자|수상자|당첨자|선정자|입상자)\\s*(?:공고|발표(?!\\s*일정)|알림|현황|목록|[^가-힣]*\\.\\w+$)");
+    private static final Pattern PEOPLE_LIST_TITLE = Pattern.compile(
+            "(?:합격|수상|당첨|선정|입상|선발)자(?!\\)|\\s*(?:입실|모집|조사|발표\\s*(?:일정|연기)))"
+                    + "|(?:수상|선발|선정|입상)\\s*(?:팀|작)\\s*(?:발표|공지|공고|안내|알림)|추첨\\s*결과");
     private static final Pattern GUIDE = Pattern.compile("안내|공고|계획|일정|요강|모집");
     private static final Pattern FORM = Pattern.compile("서식|양식|신청서|지원서|동의서");
 
@@ -61,6 +64,14 @@ class AnnouncementAttachmentReader {
 
     static boolean isReadable(String fileName) {
         return AttachmentTextReader.isReadable(fileName) && !PEOPLE_LIST.matcher(fileName).find();
+    }
+
+    /**
+     * 이름이 나열됐을 수 있는 공지인지 제목으로 확인한다. 이미지는 AI에 보내야 내용을 알 수 있으므로 파일 이름보다 넓게 거른다.
+     * "신입생(수시합격자) 입실신청 안내"나 "합격자 발표일정 변경 안내"는 명단이 아니다.
+     */
+    static boolean isPeopleListTitle(String title) {
+        return PEOPLE_LIST.matcher(title).find() || PEOPLE_LIST_TITLE.matcher(title).find();
     }
 
     /**

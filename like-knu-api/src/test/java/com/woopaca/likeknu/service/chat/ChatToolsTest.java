@@ -10,6 +10,7 @@ import com.woopaca.likeknu.entity.AcademicCalendar;
 import com.woopaca.likeknu.entity.Announcement;
 import com.woopaca.likeknu.entity.AnnouncementAttachmentContent;
 import com.woopaca.likeknu.entity.AnnouncementContent;
+import com.woopaca.likeknu.entity.AnnouncementImageContent;
 import com.woopaca.likeknu.entity.Cafeteria;
 import com.woopaca.likeknu.entity.Department;
 import com.woopaca.likeknu.entity.Menu;
@@ -47,6 +48,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -56,6 +58,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -72,6 +76,8 @@ class ChatToolsTest {
     private AnnouncementContentReader contentReader;
     @MockitoBean
     private AnnouncementAttachmentReader attachmentReader;
+    @MockitoBean
+    private AnnouncementImageReader imageReader;
     @Autowired
     private ChatTools chatTools;
     @Autowired
@@ -526,6 +532,47 @@ class ChatToolsTest {
                 .attachments(List.of()).fetchedAt(LocalDateTime.now()).build()));
         assertThat(chatTools.readAnnouncement(1, context)).isInstanceOfSatisfying(AnnouncementDetail.class,
                 detail -> assertThat(detail.notice()).contains("추측하지"));
+    }
+
+    @DisplayName("본문이 짧으면 이미지를 읽고, 길거나 명단일 수 있으면 읽지 않는다")
+    @Test
+    void should_readImages() {
+        Announcement poster = saveAnnouncement("모의토익 안내", Category.STUDENT_NEWS, Campus.ALL, null, 0);
+        Announcement winners = saveAnnouncement("모의토익 당첨자 안내", Category.STUDENT_NEWS, Campus.ALL, null, 1);
+        chatTools.searchAnnouncements("모의토익", null, null, null, null, context);
+        when(imageReader.read(any(), any(), any())).thenReturn(Optional.of(AnnouncementImageContent.builder()
+                .announcementId(poster.getId()).title(poster.getAnnouncementTitle()).content("응시료 | 7,000원")
+                .unreadCount(1).fetchedAt(LocalDateTime.now()).build()));
+
+        saveImageContent(poster, "");
+        assertThat(chatTools.readAnnouncement(1, context)).isInstanceOfSatisfying(AnnouncementDetail.class, detail -> {
+            assertThat(detail.imageContent()).isEqualTo("응시료 | 7,000원");
+            assertThat(detail.notice()).contains("이미지에서 읽은", "읽지 못한 이미지가 1개").doesNotContain("추측하지");
+        });
+
+        clearInvocations(imageReader);
+        saveImageContent(poster, "가".repeat(300));
+        saveImageContent(winners, "");
+        assertThat(chatTools.readAnnouncement(1, context)).isInstanceOfSatisfying(AnnouncementDetail.class,
+                detail -> assertThat(detail.notice()).contains("이미지의 내용은 읽지 못했다"));
+        assertThat(chatTools.readAnnouncement(2, context)).isInstanceOfSatisfying(AnnouncementDetail.class,
+                detail -> assertThat(detail.notice()).contains("추측하지"));
+        verify(imageReader, never()).read(any(), any(), any());
+    }
+
+    @DisplayName("이미지를 이미 오래 기다렸으면 다음 공지에는 남은 시간만 쓴다")
+    @Test
+    void should_shareImageWait() {
+        ChatToolSession session = new ChatToolSession(Campus.CHEONAN, null, "질문", answer);
+        assertThat(session.imageWait()).isEqualTo(Duration.ofSeconds(30));
+        session.waitedForImages(Duration.ofSeconds(25));
+        assertThat(session.imageWait()).isEqualTo(Duration.ofSeconds(5));
+    }
+
+    private void saveImageContent(Announcement announcement, String content) {
+        when(contentReader.read(announcement)).thenReturn(Optional.of(AnnouncementContent.builder()
+                .announcementId(announcement.getId()).title(announcement.getAnnouncementTitle()).content(content)
+                .hasImage(true).attachments(List.of()).fetchedAt(LocalDateTime.now()).build()));
     }
 
     @DisplayName("진행 중인 공지를 물으면 오래된 공지를 빼고 본문의 신청 기간을 함께 보낸다")
