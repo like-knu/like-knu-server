@@ -1,10 +1,10 @@
 package com.woopaca.likeknu.controller.dto.citybus;
 
 import com.woopaca.likeknu.entity.CityBus;
+import com.woopaca.likeknu.entity.OperatingDay;
 import com.woopaca.likeknu.entity.Route;
 import lombok.Builder;
 
-import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
@@ -22,7 +22,7 @@ public record MainCityBusResponse(String routeId, String origin, String destinat
 
     public static MainCityBusResponse of(Route route, CityBus cityBus) {
         LocalTime earliestArrivalTime = cityBus.getEarliestArrivalTimeWithinRange();
-        long remainingTime = Duration.between(LocalTime.now(), earliestArrivalTime).toMinutes();
+        long remainingTime = OperatingDay.remainingMinutes(earliestArrivalTime, LocalTime.now());
         DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm");
         return MainCityBusResponse.builder()
                 .routeId(route.getId())
