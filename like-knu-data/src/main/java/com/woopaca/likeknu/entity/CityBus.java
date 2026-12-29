@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.entity;
 
+import com.woopaca.likeknu.Domain;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -26,6 +27,8 @@ public class CityBus extends BaseEntity {
 
     public static final Duration MINIMUM_OFFSET_MINUTES = Duration.ofMinutes(1);
     public static final Duration MAXIMUM_OFFSET_MINUTES = Duration.ofMinutes(30);
+    /** 이 시간 넘게 갱신되지 않은 실시간 도착 정보는 보여 주지 않는다. */
+    public static final Duration ARRIVAL_VALID_DURATION = Duration.ofMinutes(5);
 
     @Column(nullable = false)
     private String busNumber;
@@ -38,6 +41,14 @@ public class CityBus extends BaseEntity {
     private String busStop;
 
     private Boolean isRealtime;
+
+    private Integer tagoCityCode;
+
+    private String tagoRouteId;
+
+    private String tagoStopId;
+
+    private LocalDateTime arrivalCollectedAt;
 
     @JoinTable(name = "bus_route",
             joinColumns = @JoinColumn(name = "bus_id"),
@@ -55,6 +66,7 @@ public class CityBus extends BaseEntity {
 
     @Builder
     protected CityBus(String busNumber, String busName, String busColor, String busStop, Boolean isRealtime, List<LocalTime> arrivalTimes) {
+        super(Domain.CITY_BUS);
         this.busNumber = busNumber;
         this.busName = busName;
         this.busColor = busColor;
@@ -63,38 +75,81 @@ public class CityBus extends BaseEntity {
         this.arrivalTimes = arrivalTimes;
     }
 
+    public static CityBus ofTago(int cityCode, String routeId, String stopId, String busStop, boolean isRealtime) {
+        CityBus cityBus = CityBus.builder()
+                .busStop(busStop)
+                .isRealtime(isRealtime)
+                .arrivalTimes(new ArrayList<>())
+                .build();
+        cityBus.tagoCityCode = cityCode;
+        cityBus.tagoRouteId = routeId;
+        cityBus.tagoStopId = stopId;
+        return cityBus;
+    }
+
+    public void updateBusInformation(String busNumber, String busName, String busColor) {
+        this.busNumber = busNumber;
+        this.busName = busName;
+        this.busColor = busColor;
+    }
+
+    /** 실시간과 시간표 중 무엇을 쓰는지 바꾼다. 바뀌면 이전 방식으로 저장한 시간을 비운다. */
+    public void changeRealtime(boolean isRealtime) {
+        if (Boolean.valueOf(isRealtime).equals(this.isRealtime)) {
+            return;
+        }
+        this.isRealtime = isRealtime;
+        this.arrivalCollectedAt = null;
+        this.arrivalTimes.clear();
+    }
+
+    /** 시간표이거나 최근에 수집한 도착 시간. 오래된 실시간 정보는 빈 목록이다. */
+    public List<LocalTime> getAvailableArrivalTimes() {
+        if (!Boolean.TRUE.equals(isRealtime)) {
+            return arrivalTimes;
+        }
+        LocalDateTime validFrom = LocalDateTime.now().minus(ARRIVAL_VALID_DURATION);
+        return arrivalCollectedAt != null && arrivalCollectedAt.isAfter(validFrom) ? arrivalTimes : List.of();
+    }
+
     public LocalTime getEarliestArrivalTimeWithinRange() {
-        LocalDateTime currentDateTime = LocalDateTime.now();
-        return this.arrivalTimes.stream()
-                .map(arrivalTime -> LocalDateTime.of(currentDateTime.toLocalDate(), arrivalTime))
-                .filter(currentDateTime.minus(MINIMUM_OFFSET_MINUTES)::isBefore)
-                .filter(currentDateTime.plus(MAXIMUM_OFFSET_MINUTES)::isAfter)
-                .min(LocalDateTime::compareTo)
-                .map(LocalDateTime::toLocalTime)
+        LocalDateTime now = LocalDateTime.now();
+        return getArrivalTimesWithinRange(now).stream()
+                .min(OperatingDay.order(now.toLocalTime()))
                 .orElse(null);
     }
 
     public LocalTime getEarliestArrivalTime() {
-        LocalDateTime currentDateTime = LocalDateTime.now();
-        return this.arrivalTimes.stream()
-                .map(arrivalTime -> LocalDateTime.of(currentDateTime.toLocalDate(), arrivalTime))
-                .filter(currentDateTime::isBefore)
-                .min(LocalDateTime::compareTo)
-                .map(LocalDateTime::toLocalTime)
+        LocalDateTime now = LocalDateTime.now();
+        return getAvailableArrivalTimes().stream()
+                .filter(arrivalTime -> OperatingDay.toDateTime(arrivalTime, now).isAfter(now))
+                .min(OperatingDay.order(now.toLocalTime()))
                 .orElse(null);
     }
 
     public List<LocalTime> getArrivalTimesWithinRange() {
-        LocalTime currentTime = LocalTime.now();
-        return arrivalTimes.stream()
-                .filter(currentTime.minus(MINIMUM_OFFSET_MINUTES)::isBefore)
-                .filter(currentTime.plus(MAXIMUM_OFFSET_MINUTES)::isAfter)
+        return getArrivalTimesWithinRange(LocalDateTime.now());
+    }
+
+    private List<LocalTime> getArrivalTimesWithinRange(LocalDateTime now) {
+        return getAvailableArrivalTimes().stream()
+                .filter(arrivalTime -> {
+                    LocalDateTime arrivalDateTime = OperatingDay.toDateTime(arrivalTime, now);
+                    return arrivalDateTime.isAfter(now.minus(MINIMUM_OFFSET_MINUTES))
+                            && arrivalDateTime.isBefore(now.plus(MAXIMUM_OFFSET_MINUTES));
+                })
                 .toList();
     }
 
-    public void updateArrivalTimes(Collection<LocalTime> arrivalTimes) {
+    public void updateArrivalTimes(Collection<LocalTime> arrivalTimes, LocalDateTime collectedAt) {
+        this.arrivalCollectedAt = collectedAt;
         this.arrivalTimes.clear();
         this.arrivalTimes.addAll(arrivalTimes);
+    }
+
+    public void updateTimetable(Collection<LocalTime> departureTimes) {
+        this.arrivalTimes.clear();
+        this.arrivalTimes.addAll(departureTimes);
     }
 
     public void clearArrivalTime() {

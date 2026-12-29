@@ -12,7 +12,5 @@ import org.springframework.stereotype.Component;
 public class WebProperties {
 
     private String academicCalendar;
-    private String naverMapBus;
     private String dormitoryAnnouncement;
-    private String kakaoMapBus;
 }

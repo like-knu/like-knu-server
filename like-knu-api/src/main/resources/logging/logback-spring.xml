@@ -14,7 +14,7 @@
         <springProperty scope="local" name="SLACK_WEBHOOK" source="slack.error-webhook" />
         <appender name="SLACK-ERROR" class="com.woopaca.likeknu.logging.SlackErrorAppender">
             <webhookUrl>${SLACK_WEBHOOK}</webhookUrl>
-            <excludePatterns>IOException: Broken pipe|Failed to fetch Naver real-time bus information.|Failed to export .+ metrics</excludePatterns>
+            <excludePatterns>IOException: Broken pipe|Failed to export .+ metrics</excludePatterns>
             <timeoutPatterns>TimeoutException|SocketTimeoutException|ConnectTimeoutException|ReadTimeoutHandler|timed out</timeoutPatterns>
             <timeoutWindowMinutes>180</timeoutWindowMinutes>
             <timeoutThreshold>15</timeoutThreshold>

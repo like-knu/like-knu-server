@@ -2,7 +2,6 @@ package com.woopaca.likeknu.config;
 
 import com.sun.net.httpserver.HttpServer;
 import com.woopaca.likeknu.collector.announcement.content.AnnouncementBodyClient;
-import com.woopaca.likeknu.collector.bus.dto.KakaoRealtimeBusInformation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +35,7 @@ class RestClientConfigurationTest {
     @Test
     void should_readNullAsZero_when_fieldIsPrimitive() throws Exception {
         byte[] body = """
-                {"lines": [{"name": "100", "arrival": {"arrivalTime": 120, "arrivalTime2": null}}], "unknown": 1}
+                {"first": 120, "second": null, "unknown": 1}
                 """.getBytes(StandardCharsets.UTF_8);
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
@@ -48,15 +47,12 @@ class RestClientConfigurationTest {
         server.start();
 
         try {
-            KakaoRealtimeBusInformation information = restClient.get()
+            Numbers numbers = restClient.get()
                     .uri("http://127.0.0.1:" + server.getAddress().getPort())
                     .retrieve()
-                    .body(KakaoRealtimeBusInformation.class);
+                    .body(Numbers.class);
 
-            assertThat(information.getArrivalBuses()).singleElement().satisfies(time -> {
-                assertThat(time.getRemainingTime()).isEqualTo(120);
-                assertThat(time.getSubRemainingTime()).isZero();
-            });
+            assertThat(numbers).isEqualTo(new Numbers(120, 0));
         } finally {
             server.stop(0);
         }
@@ -103,5 +99,8 @@ class RestClientConfigurationTest {
             server.stop(0);
             executor.shutdownNow();
         }
+    }
+
+    record Numbers(int first, int second) {
     }
 }
