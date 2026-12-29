@@ -50,7 +50,7 @@ class ChatCampusToolsTest {
     private final ClubRepository clubRepository = mock(ClubRepository.class);
     private final ChatCampusTools tools = new ChatCampusTools(
             new CampusPlaceFinder(placeService), websiteService, clubRepository);
-    private final ChatAnswer answer = new ChatAnswer(new ChatTurn("대화", 1L, Campus.CHEONAN, null, "질문", List.of()),
+    private final ChatAnswer answer = new ChatAnswer(new ChatTurn("대화", 1L, Campus.CHEONAN, null, "질문", null, List.of()),
             new ChatUsageMeter(ChatPrice.CLAUDE_HAIKU_5_5));
     private final ToolContext context = new ToolContext(
             new ChatToolSession(Campus.CHEONAN, null, "질문", answer).toContext());

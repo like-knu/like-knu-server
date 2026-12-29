@@ -58,20 +58,24 @@ public class ChatService {
         this.slots = new Semaphore(properties.maxConcurrent());
     }
 
-    public Flux<ChatEvent> ask(String deviceId, String ip, String conversationId, String content) {
+    public Flux<ChatEvent> ask(String deviceId, String ip, String conversationId, String content,
+                               String announcementId) {
         if (!isAvailable(deviceId)) {
             throw new BusinessException(UNAVAILABLE_MESSAGE);
         }
         if (ipLimiter.isExceeded(ip) || !slots.tryAcquire()) {
             throw new BusinessException(BUSY_MESSAGE);
         }
-        ChatTurn turn = begin(deviceId, conversationId, content);
+        ChatTurn turn = begin(deviceId, conversationId, content, announcementId);
         ipLimiter.record(ip);
         ChatUsageMeter meter = new ChatUsageMeter(price);
         ChatAnswer answer = new ChatAnswer(turn, meter);
         answers.put(turn.messageId(), answer);
 
         ChatToolSession session = new ChatToolSession(turn.campus(), turn.departmentId(), turn.question(), answer);
+        if (turn.announcement() != null) {
+            session.askAbout(turn.announcement().id());
+        }
         Disposable subscription = Flux.defer(() -> assistant.answer(turn, session, meter))
                 .takeUntilOther(Mono.delay(properties.answerTimeout()).then(Mono.error(new TimeoutException())))
                 .subscribeOn(Schedulers.boundedElastic())
@@ -130,9 +134,9 @@ public class ChatService {
         return isRunning() && rollout.isOpenTo(deviceId);
     }
 
-    private ChatTurn begin(String deviceId, String conversationId, String content) {
+    private ChatTurn begin(String deviceId, String conversationId, String content, String announcementId) {
         try {
-            return conversationService.begin(deviceId, conversationId, content);
+            return conversationService.begin(deviceId, conversationId, content, announcementId);
         } catch (RuntimeException exception) {
             slots.release();
             throw exception;
