@@ -7,6 +7,9 @@ dependencies {
     implementation project(':univ-club')
     implementation platform('org.springframework.ai:spring-ai-bom:2.1.1')
     implementation 'org.springframework.ai:spring-ai-starter-model-anthropic'
+    runtimeOnly 'io.micrometer:micrometer-registry-otlp'
+    // 이 모듈이 없으면 오류도 없이 지표 전송이 꺼진다.
+    runtimeOnly 'org.springframework.boot:spring-boot-opentelemetry'
 }
 
 jar {

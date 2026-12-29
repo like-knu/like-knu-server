@@ -30,6 +30,25 @@ chat:
   # 챗봇을 열 기기의 비율(0~100). 어드민에서 바꾸면 그 값을 쓴다. 운영 서버는 아래에서 0으로 둔다.
   open-percent: 100
 
+# 지표를 Grafana Cloud로 보낸다. secrets에서 enabled=true, url, headers.Authorization을 함께 넣은 환경에서만 켜진다.
+management:
+  opentelemetry:
+    resource-attributes:
+      "[service.name]": like-knu
+  otlp:
+    metrics:
+      export:
+        enabled: false
+        step: 1m
+        connect-timeout: 3s
+        compression-mode: gzip
+
+# 글꼴 정보가 없는 PDF를 읽으면 글자마다 경고가 남는다.
+logging:
+  level:
+    org.apache.pdfbox: error
+    org.apache.fontbox: error
+
 ---
 
 spring:

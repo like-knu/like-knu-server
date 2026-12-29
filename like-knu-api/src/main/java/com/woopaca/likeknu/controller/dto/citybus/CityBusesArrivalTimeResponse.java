@@ -1,9 +1,9 @@
 package com.woopaca.likeknu.controller.dto.citybus;
 
 import com.woopaca.likeknu.entity.CityBus;
+import com.woopaca.likeknu.entity.OperatingDay;
 import lombok.Builder;
 
-import java.time.Duration;
 import java.time.LocalTime;
 
 @Builder
@@ -11,7 +11,7 @@ public record CityBusesArrivalTimeResponse(String busNumber, String remainingTim
                                            LocalTime arrivalAt) {
 
     public static CityBusesArrivalTimeResponse of(CityBus cityBus, LocalTime arrivalTime, LocalTime currentTime) {
-        long remainingTime = Duration.between(currentTime, arrivalTime).toMinutes();
+        long remainingTime = OperatingDay.remainingMinutes(arrivalTime, currentTime);
         String remainingStatus = determineRemainingStatusMessage(remainingTime);
         return CityBusesArrivalTimeResponse.builder()
                 .busNumber(cityBus.getBusNumber())

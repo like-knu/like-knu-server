@@ -7,6 +7,7 @@ import com.woopaca.likeknu.controller.dto.traystacking.StartTrayStackingRoundReq
 import com.woopaca.likeknu.controller.dto.traystacking.SubmitTrayStackingRecordRequest;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingNicknameResponse;
+import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingRankingResponse;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingRoundResponse;
 import com.woopaca.likeknu.service.traystacking.TrayStackingNicknameService;
 import com.woopaca.likeknu.service.traystacking.TrayStackingService;
@@ -45,6 +46,15 @@ public class TrayStackingController {
             @RequestParam(name = "deviceId", required = false) String deviceId
     ) {
         return ResponseDto.of(trayStackingService.getLeaderboard(deviceId));
+    }
+
+    /** 이번 주 전체 순위를 나눠서 돌려준다. */
+    @GetMapping("/ranking")
+    public ResponseDto<TrayStackingRankingResponse> getRanking(
+            @RequestParam(name = "deviceId", required = false) String deviceId,
+            @RequestParam(name = "page", defaultValue = "1") int page
+    ) {
+        return ResponseDto.of(trayStackingService.getRanking(deviceId, page));
     }
 
     @GetMapping("/nicknames/random")

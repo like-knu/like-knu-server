@@ -1,0 +1,2919 @@
+{
+ "title": "like-knu 운영 현황",
+ "uid": "like-knu-ops",
+ "tags": [
+  "like-knu"
+ ],
+ "timezone": "Asia/Seoul",
+ "editable": true,
+ "schemaVersion": 39,
+ "refresh": "1m",
+ "graphTooltip": 1,
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "timepicker": {
+  "refresh_intervals": [
+   "1m",
+   "5m",
+   "15m"
+  ]
+ },
+ "templating": {
+  "list": []
+ },
+ "panels": [
+  {
+   "type": "row",
+   "title": "한눈에 보기",
+   "collapsed": false,
+   "panels": [],
+   "id": 1,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "서버 상태",
+   "description": "서울과 도쿄에서 /actuator/health를 1분마다 확인한 결과. 두 곳 모두 실패하면 중단으로 표시한다.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "max(probe_success{job=\"like-knu-health\"})",
+     "legendFormat": "서버 상태",
+     "instant": true,
+     "range": false,
+     "format": "time_series"
+    }
+   ],
+   "interval": "1m",
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#dc3c3d",
+        "value": null
+       },
+       {
+        "color": "#0aac23",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "● 중단",
+         "index": 0
+        },
+        "1": {
+         "text": "● 정상",
+         "index": 1
+        }
+       }
+      }
+     ],
+     "noValue": "확인 안 됨"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "justifyMode": "auto",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 2,
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 3,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "가동률",
+   "description": "선택한 기간에 외부 확인이 성공한 비율",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "avg(avg_over_time(probe_success{job=\"like-knu-health\"}[$__range]))",
+     "legendFormat": "가동률",
+     "instant": true,
+     "range": false,
+     "format": "time_series"
+    }
+   ],
+   "interval": "1m",
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#dc3c3d",
+        "value": null
+       },
+       {
+        "color": "#fbb315",
+        "value": 0.99
+       },
+       {
+        "color": "#0aac23",
+        "value": 0.999
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "mappings": [],
+     "decimals": 2,
+     "noValue": "확인 안 됨"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "justifyMode": "auto",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 3,
+   "gridPos": {
+    "x": 3,
+    "y": 1,
+    "w": 3,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "앱 요청 (분당)",
+   "description": "최근 5분 평균. 어드민과 상태 확인 요청은 뺀다.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "sum(rate(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[5m]))*60",
+     "legendFormat": "앱 요청 (분당)",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "interval": "1m",
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "mappings": [],
+     "decimals": 1,
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "area",
+    "justifyMode": "auto",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 4,
+   "gridPos": {
+    "x": 6,
+    "y": 1,
+    "w": 3,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "서버 오류율",
+   "description": "선택한 기간의 앱 요청 중 5xx 비율",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "((sum (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[$__range])) + (sum (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"} offset $__range) or sum (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[$__range])) * 0) or sum (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"} offset $__range)) or vector(0)) / (sum (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range])) + (sum (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"} offset $__range) or sum (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range])) * 0) or sum (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"} offset $__range))",
+     "legendFormat": "서버 오류율",
+     "instant": true,
+     "range": false,
+     "format": "time_series"
+    }
+   ],
+   "interval": "1m",
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#0aac23",
+        "value": null
+       },
+       {
+        "color": "#fbb315",
+        "value": 0.001
+       },
+       {
+        "color": "#dc3c3d",
+        "value": 0.01
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "mappings": [],
+     "decimals": 2,
+     "noValue": "요청 없음"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "justifyMode": "auto",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 5,
+   "gridPos": {
+    "x": 9,
+    "y": 1,
+    "w": 3,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "평균 응답 시간",
+   "description": "최근 5분 평균",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "sum(rate(http_server_requests_milliseconds_sum{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[5m])) / sum(rate(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[5m]))",
+     "legendFormat": "평균 응답 시간",
+     "instant": true,
+     "range": false,
+     "format": "time_series"
+    }
+   ],
+   "interval": "1m",
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#0aac23",
+        "value": null
+       },
+       {
+        "color": "#fbb315",
+        "value": 300
+       },
+       {
+        "color": "#dc3c3d",
+        "value": 1000
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "mappings": [],
+     "decimals": 0,
+     "noValue": "요청 없음"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "justifyMode": "auto",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 6,
+   "gridPos": {
+    "x": 12,
+    "y": 1,
+    "w": 3,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "ERROR 로그",
+   "description": "선택한 기간의 ERROR 로그 수. 내용은 Slack과 서버의 logs 폴더에서 본다.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "sum(increase(logback_events_total{job=\"like-knu\",level=\"error\"}[$__range]))",
+     "legendFormat": "ERROR 로그",
+     "instant": true,
+     "range": false,
+     "format": "time_series"
+    }
+   ],
+   "interval": "1m",
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#0aac23",
+        "value": null
+       },
+       {
+        "color": "#fbb315",
+        "value": 1
+       },
+       {
+        "color": "#dc3c3d",
+        "value": 10
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "mappings": [],
+     "decimals": 0,
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "justifyMode": "auto",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 7,
+   "gridPos": {
+    "x": 15,
+    "y": 1,
+    "w": 3,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "앱 실행 시간",
+   "description": "마지막으로 켜진 뒤 지난 시간. 배포한 적이 없는데 짧으면 앱이 재시작된 것이다.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "max(process_uptime_milliseconds{job=\"like-knu\"})",
+     "legendFormat": "앱 실행 시간",
+     "instant": true,
+     "range": false,
+     "format": "time_series"
+    }
+   ],
+   "interval": "1m",
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "mappings": [],
+     "decimals": 1,
+     "noValue": "지표 없음"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "justifyMode": "auto",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 8,
+   "gridPos": {
+    "x": 18,
+    "y": 1,
+    "w": 3,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "인증서 만료까지",
+   "description": "HTTPS 인증서가 만료될 때까지 남은 시간. 보통 30일 전에 자동 갱신되므로 21일 아래면 certbot을 확인한다.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "(min(probe_ssl_earliest_cert_expiry{job=\"like-knu-health\"}) - time())",
+     "legendFormat": "인증서 만료까지",
+     "instant": true,
+     "range": false,
+     "format": "time_series"
+    }
+   ],
+   "interval": "1m",
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#dc3c3d",
+        "value": null
+       },
+       {
+        "color": "#fbb315",
+        "value": 604800
+       },
+       {
+        "color": "#0aac23",
+        "value": 1814400
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "mappings": [],
+     "decimals": 0,
+     "noValue": "확인 안 됨"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "justifyMode": "auto",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 9,
+   "gridPos": {
+    "x": 21,
+    "y": 1,
+    "w": 3,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "row",
+   "title": "앱 이용과 오류",
+   "collapsed": false,
+   "panels": [],
+   "id": 10,
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 24,
+    "h": 1
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "앱 요청 (분당)",
+   "description": "학생이 앱에서 보낸 요청. 어드민과 상태 확인은 뺀다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "sum(rate(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__rate_interval]))*60",
+     "legendFormat": "요청",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "요청"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 11,
+   "gridPos": {
+    "x": 0,
+    "y": 6,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "응답 시간",
+   "description": "평균은 낮은데 가장 느린 요청만 높으면 특정 API를 아래 표에서 찾는다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "sum(rate(http_server_requests_milliseconds_sum{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__rate_interval])) / sum(rate(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__rate_interval]))",
+     "legendFormat": "평균",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "B",
+     "expr": "max(http_server_requests_max_milliseconds{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"})",
+     "legendFormat": "가장 느린 요청",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "평균"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "가장 느린 요청"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 12,
+   "gridPos": {
+    "x": 12,
+    "y": 6,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "실패한 요청 (최근 5분 합계)",
+   "description": "5xx는 서버 문제다. 4xx는 예전 앱이나 봇이 없는 주소를 부를 때도 늘어난다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "(sum (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[5m])) + (sum (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[5m]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"} offset 5m) or sum (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[5m])) * 0) or sum (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[5m]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"} offset 5m)) or vector(0)",
+     "legendFormat": "서버 오류 5xx",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "B",
+     "expr": "(sum (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"}[5m])) + (sum (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"}[5m]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"} offset 5m) or sum (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"}[5m])) * 0) or sum (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"}[5m]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"} offset 5m)) or vector(0)",
+     "legendFormat": "잘못된 요청 4xx",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      },
+      "axisSoftMax": 5
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0,
+     "decimals": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "서버 오류 5xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#dc3c3d"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "잘못된 요청 4xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 13,
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "로그 (최근 5분 합계)",
+   "description": "갑자기 늘어난 시각을 서버 로그에서 찾아본다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "sum(increase(logback_events_total{job=\"like-knu\",level=\"error\"}[5m]))",
+     "legendFormat": "ERROR",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "B",
+     "expr": "sum(increase(logback_events_total{job=\"like-knu\",level=\"warn\"}[5m]))",
+     "legendFormat": "WARN",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      },
+      "axisSoftMax": 5
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0,
+     "decimals": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "ERROR"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#dc3c3d"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "WARN"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 14,
+   "gridPos": {
+    "x": 12,
+    "y": 14,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "table",
+   "title": "API별 요청",
+   "description": "선택한 기간의 합계. 제목을 누르면 느린 순서나 오류 순서로 정렬된다.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "(sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range])) + (sum by (uri) (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"} offset $__range) or sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range])) * 0) or sum by (uri) (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"} offset $__range))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "B",
+     "expr": "(sum by (uri) (increase(http_server_requests_milliseconds_sum{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range])) + (sum by (uri) (min_over_time(http_server_requests_milliseconds_sum{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range]) unless http_server_requests_milliseconds_sum{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"} offset $__range) or sum by (uri) (increase(http_server_requests_milliseconds_sum{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range])) * 0) or sum by (uri) (min_over_time(http_server_requests_milliseconds_sum{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range]) unless http_server_requests_milliseconds_sum{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"} offset $__range)) / ((sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range])) + (sum by (uri) (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"} offset $__range) or sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range])) * 0) or sum by (uri) (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"} offset $__range)) > 0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "C",
+     "expr": "max by (uri) (max_over_time(http_server_requests_max_milliseconds{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\"}[$__range]))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "D",
+     "expr": "(sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"}[$__range])) + (sum by (uri) (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"} offset $__range) or sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"}[$__range])) * 0) or sum by (uri) (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"4..\"} offset $__range))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "E",
+     "expr": "(sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[$__range])) + (sum by (uri) (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"} offset $__range) or sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[$__range])) * 0) or sum by (uri) (min_over_time(http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"}[$__range]) unless http_server_requests_milliseconds_count{job=\"like-knu\",uri!~\"/actuator.*|/admin.*\",status=~\"5..\"} offset $__range))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "uri": 0,
+       "Value #A": 1,
+       "Value #B": 2,
+       "Value #C": 3,
+       "Value #D": 4,
+       "Value #E": 5
+      },
+      "renameByName": {
+       "uri": "API",
+       "Value #A": "요청",
+       "Value #B": "평균 시간",
+       "Value #C": "가장 느린 요청",
+       "Value #D": "4xx",
+       "Value #E": "5xx"
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": false
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "API"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 330
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "/**": {
+            "text": "기타 (정적 파일, 없는 주소)",
+            "index": 0
+           },
+           "REDIRECTION": {
+            "text": "다른 주소로 이동",
+            "index": 1
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "요청"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "short"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "평균 시간"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "#fbb315",
+           "value": 300
+          },
+          {
+           "color": "#dc3c3d",
+           "value": 1000
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "가장 느린 요청"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "#fbb315",
+           "value": 1000
+          },
+          {
+           "color": "#dc3c3d",
+           "value": 3000
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "4xx"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "short"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "noValue",
+        "value": "0"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "5xx"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "short"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "noValue",
+        "value": "0"
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "#dc3c3d",
+           "value": 1
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "요청",
+      "desc": true
+     }
+    ]
+   },
+   "id": 15,
+   "gridPos": {
+    "x": 0,
+    "y": 22,
+    "w": 24,
+    "h": 11
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "row",
+   "title": "수집과 알림 작업",
+   "collapsed": false,
+   "panels": [],
+   "id": 16,
+   "gridPos": {
+    "x": 0,
+    "y": 33,
+    "w": 24,
+    "h": 1
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "table",
+   "title": "예약 작업",
+   "description": "앱이 켜진 뒤 한 번이라도 실행된 작업만 나온다. 작업 안에서 처리한 오류는 실패로 세지 않으니 외부 서비스 표와 ERROR 로그도 함께 본다.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "(sum by (code_function) (increase(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"}[$__range])) + (sum by (code_function) (min_over_time(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"}[$__range]) unless tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"} offset $__range) or sum by (code_function) (increase(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"}[$__range])) * 0) or sum by (code_function) (min_over_time(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"}[$__range]) unless tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"} offset $__range))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "B",
+     "expr": "(sum by (code_function) (increase(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\",outcome!=\"SUCCESS\"}[$__range])) + (sum by (code_function) (min_over_time(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\",outcome!=\"SUCCESS\"}[$__range]) unless tasks_scheduled_execution_milliseconds_count{job=\"like-knu\",outcome!=\"SUCCESS\"} offset $__range) or sum by (code_function) (increase(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\",outcome!=\"SUCCESS\"}[$__range])) * 0) or sum by (code_function) (min_over_time(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\",outcome!=\"SUCCESS\"}[$__range]) unless tasks_scheduled_execution_milliseconds_count{job=\"like-knu\",outcome!=\"SUCCESS\"} offset $__range))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "C",
+     "expr": "(sum by (code_function) (increase(tasks_scheduled_execution_milliseconds_sum{job=\"like-knu\"}[$__range])) + (sum by (code_function) (min_over_time(tasks_scheduled_execution_milliseconds_sum{job=\"like-knu\"}[$__range]) unless tasks_scheduled_execution_milliseconds_sum{job=\"like-knu\"} offset $__range) or sum by (code_function) (increase(tasks_scheduled_execution_milliseconds_sum{job=\"like-knu\"}[$__range])) * 0) or sum by (code_function) (min_over_time(tasks_scheduled_execution_milliseconds_sum{job=\"like-knu\"}[$__range]) unless tasks_scheduled_execution_milliseconds_sum{job=\"like-knu\"} offset $__range)) / ((sum by (code_function) (increase(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"}[$__range])) + (sum by (code_function) (min_over_time(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"}[$__range]) unless tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"} offset $__range) or sum by (code_function) (increase(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"}[$__range])) * 0) or sum by (code_function) (min_over_time(tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"}[$__range]) unless tasks_scheduled_execution_milliseconds_count{job=\"like-knu\"} offset $__range)) > 0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "D",
+     "expr": "max by (code_function) (max_over_time(tasks_scheduled_execution_max_milliseconds{job=\"like-knu\"}[$__range]))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "code_function": 0,
+       "Value #A": 1,
+       "Value #B": 2,
+       "Value #C": 3,
+       "Value #D": 4
+      },
+      "renameByName": {
+       "code_function": "작업",
+       "Value #A": "실행",
+       "Value #B": "실패",
+       "Value #C": "평균 시간",
+       "Value #D": "가장 긴 시간"
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": false
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "작업"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 190
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "scheduleStudentNewsProduce": {
+            "text": "학생 소식 수집",
+            "index": 0
+           },
+           "schedulingLibraryAnnouncementProduce": {
+            "text": "도서관 공지 수집",
+            "index": 1
+           },
+           "schedulingDormitoryAnnouncementProduce": {
+            "text": "기숙사 공지 수집",
+            "index": 2
+           },
+           "scheduleRecruitmentNewsProduce": {
+            "text": "채용 공지 수집",
+            "index": 3
+           },
+           "start": {
+            "text": "학과 공지 수집",
+            "index": 4
+           },
+           "reportFailures": {
+            "text": "학과 공지 실패 보고",
+            "index": 5
+           },
+           "schedulingAcademicCalendarProduce": {
+            "text": "학사일정 수집",
+            "index": 6
+           },
+           "scheduleMenuProduce": {
+            "text": "식단 수집",
+            "index": 7
+           },
+           "schedulingBusArrivalTimeProduce": {
+            "text": "시내버스 도착 수집",
+            "index": 8
+           },
+           "collect": {
+            "text": "시내버스 도착 수집 (TAGO)",
+            "index": 9
+           },
+           "synchronize": {
+            "text": "시내버스 노선 갱신",
+            "index": 10
+           },
+           "clearRealTimeBusArrivalTime": {
+            "text": "시내버스 도착 정보 비우기",
+            "index": 11
+           },
+           "sendLunch": {
+            "text": "점심 알림 발송",
+            "index": 12
+           },
+           "sendDinner": {
+            "text": "저녁 알림 발송",
+            "index": 13
+           },
+           "sendThreeDaysBefore": {
+            "text": "학사일정 알림 (3일 전)",
+            "index": 14
+           },
+           "sendDayBefore": {
+            "text": "학사일정 알림 (하루 전)",
+            "index": 15
+           },
+           "sendStartDay": {
+            "text": "학사일정 알림 (시작일)",
+            "index": 16
+           },
+           "sendLastDay": {
+            "text": "학사일정 알림 (마지막 날)",
+            "index": 17
+           },
+           "deleteExpiredLounge": {
+            "text": "라운지 오래된 데이터 정리",
+            "index": 18
+           },
+           "deleteExpiredDevices": {
+            "text": "오래된 기기 정리",
+            "index": 19
+           },
+           "deleteExpired": {
+            "text": "챗봇 오래된 대화 정리",
+            "index": 20
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "실행"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "short"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "실패"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "short"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "noValue",
+        "value": "0"
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "#dc3c3d",
+           "value": 1
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "평균 시간"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "가장 긴 시간"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "#fbb315",
+           "value": 30000
+          },
+          {
+           "color": "#dc3c3d",
+           "value": 60000
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "실행",
+      "desc": true
+     }
+    ]
+   },
+   "id": 17,
+   "gridPos": {
+    "x": 0,
+    "y": 34,
+    "w": 12,
+    "h": 10
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "table",
+   "title": "외부 서비스 호출",
+   "description": "학교 홈페이지와 버스 정보처럼 서버가 불러오는 곳. 10초가 넘으면 시간 초과로 실패한다.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "(sum by (client_name) (increase(http_client_requests_milliseconds_count{job=\"like-knu\"}[$__range])) + (sum by (client_name) (min_over_time(http_client_requests_milliseconds_count{job=\"like-knu\"}[$__range]) unless http_client_requests_milliseconds_count{job=\"like-knu\"} offset $__range) or sum by (client_name) (increase(http_client_requests_milliseconds_count{job=\"like-knu\"}[$__range])) * 0) or sum by (client_name) (min_over_time(http_client_requests_milliseconds_count{job=\"like-knu\"}[$__range]) unless http_client_requests_milliseconds_count{job=\"like-knu\"} offset $__range))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "B",
+     "expr": "(sum by (client_name) (increase(http_client_requests_milliseconds_count{job=\"like-knu\",outcome!~\"SUCCESS|REDIRECTION\"}[$__range])) + (sum by (client_name) (min_over_time(http_client_requests_milliseconds_count{job=\"like-knu\",outcome!~\"SUCCESS|REDIRECTION\"}[$__range]) unless http_client_requests_milliseconds_count{job=\"like-knu\",outcome!~\"SUCCESS|REDIRECTION\"} offset $__range) or sum by (client_name) (increase(http_client_requests_milliseconds_count{job=\"like-knu\",outcome!~\"SUCCESS|REDIRECTION\"}[$__range])) * 0) or sum by (client_name) (min_over_time(http_client_requests_milliseconds_count{job=\"like-knu\",outcome!~\"SUCCESS|REDIRECTION\"}[$__range]) unless http_client_requests_milliseconds_count{job=\"like-knu\",outcome!~\"SUCCESS|REDIRECTION\"} offset $__range))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "C",
+     "expr": "(sum by (client_name) (increase(http_client_requests_milliseconds_sum{job=\"like-knu\"}[$__range])) + (sum by (client_name) (min_over_time(http_client_requests_milliseconds_sum{job=\"like-knu\"}[$__range]) unless http_client_requests_milliseconds_sum{job=\"like-knu\"} offset $__range) or sum by (client_name) (increase(http_client_requests_milliseconds_sum{job=\"like-knu\"}[$__range])) * 0) or sum by (client_name) (min_over_time(http_client_requests_milliseconds_sum{job=\"like-knu\"}[$__range]) unless http_client_requests_milliseconds_sum{job=\"like-knu\"} offset $__range)) / ((sum by (client_name) (increase(http_client_requests_milliseconds_count{job=\"like-knu\"}[$__range])) + (sum by (client_name) (min_over_time(http_client_requests_milliseconds_count{job=\"like-knu\"}[$__range]) unless http_client_requests_milliseconds_count{job=\"like-knu\"} offset $__range) or sum by (client_name) (increase(http_client_requests_milliseconds_count{job=\"like-knu\"}[$__range])) * 0) or sum by (client_name) (min_over_time(http_client_requests_milliseconds_count{job=\"like-knu\"}[$__range]) unless http_client_requests_milliseconds_count{job=\"like-knu\"} offset $__range)) > 0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "D",
+     "expr": "max by (client_name) (max_over_time(http_client_requests_max_milliseconds{job=\"like-knu\"}[$__range]))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "client_name": 0,
+       "Value #A": 1,
+       "Value #B": 2,
+       "Value #C": 3,
+       "Value #D": 4
+      },
+      "renameByName": {
+       "client_name": "서비스",
+       "Value #A": "호출",
+       "Value #B": "실패",
+       "Value #C": "평균 시간",
+       "Value #D": "가장 느린 호출"
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": false
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "서비스"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 190
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "호출"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "short"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "실패"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "short"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "noValue",
+        "value": "0"
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "#dc3c3d",
+           "value": 1
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "평균 시간"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "#fbb315",
+           "value": 1000
+          },
+          {
+           "color": "#dc3c3d",
+           "value": 5000
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "가장 느린 호출"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "#fbb315",
+           "value": 3000
+          },
+          {
+           "color": "#dc3c3d",
+           "value": 9000
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "호출",
+      "desc": true
+     }
+    ]
+   },
+   "id": 18,
+   "gridPos": {
+    "x": 12,
+    "y": 34,
+    "w": 12,
+    "h": 10
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "row",
+   "title": "서버 자원 (Lightsail 1GB)",
+   "collapsed": false,
+   "panels": [],
+   "id": 19,
+   "gridPos": {
+    "x": 0,
+    "y": 44,
+    "w": 24,
+    "h": 1
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "앱 힙 메모리",
+   "description": "사용량이 오르내리는 것은 정상이다. 정리 후 남은 양이 며칠에 걸쳐 한도에 가까워지면 메모리 누수를 의심한다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "sum(jvm_memory_used_bytes{job=\"like-knu\",area=\"heap\"})",
+     "legendFormat": "사용",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "B",
+     "expr": "sum(jvm_memory_used_after_last_gc_bytes{job=\"like-knu\",area=\"heap\"}) or sum(jvm_gc_live_data_size_bytes{job=\"like-knu\"})",
+     "legendFormat": "정리 후 남은 양",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "C",
+     "expr": "sum(jvm_memory_max_bytes{job=\"like-knu\",area=\"heap\"})",
+     "legendFormat": "한도",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "사용"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "정리 후 남은 양"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "한도"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#8e8e8e"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 20,
+   "gridPos": {
+    "x": 0,
+    "y": 45,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "CPU 사용률",
+   "description": "높은 상태가 오래 이어지면 Lightsail의 버스트 용량이 줄어 느려질 수 있다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "max(system_cpu_usage{job=\"like-knu\"})",
+     "legendFormat": "서버 전체",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "B",
+     "expr": "max(process_cpu_usage{job=\"like-knu\"})",
+     "legendFormat": "앱",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0,
+     "max": 1
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "서버 전체"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "앱"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 21,
+   "gridPos": {
+    "x": 8,
+    "y": 45,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "DB 연결",
+   "description": "기다리는 요청이 0보다 크면 느린 쿼리나 연결 부족을 의심한다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "sum(hikaricp_connections_active{job=\"like-knu\"})",
+     "legendFormat": "사용 중",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "B",
+     "expr": "sum(hikaricp_connections_pending{job=\"like-knu\"})",
+     "legendFormat": "기다리는 요청",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "C",
+     "expr": "sum(hikaricp_connections_max{job=\"like-knu\"})",
+     "legendFormat": "한도",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0,
+     "decimals": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "사용 중"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "기다리는 요청"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "한도"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#8e8e8e"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 22,
+   "gridPos": {
+    "x": 16,
+    "y": 45,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "메모리 정리(GC)에 쓴 시간",
+   "description": "GC로 앱이 멈춘 시간의 비율. 5%를 넘으면 힙이 부족한 것이다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "sum(rate(jvm_gc_pause_milliseconds_sum{job=\"like-knu\"}[$__rate_interval]))/1000",
+     "legendFormat": "GC",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0,
+     "decimals": 2
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "GC"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 23,
+   "gridPos": {
+    "x": 0,
+    "y": 53,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "스레드",
+   "description": "계속 늘기만 하면 스레드 누수를 의심한다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "sum(jvm_threads_live{job=\"like-knu\"})",
+     "legendFormat": "스레드",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0,
+     "decimals": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "스레드"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 24,
+   "gridPos": {
+    "x": 8,
+    "y": 53,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "디스크 사용률",
+   "description": "80%를 넘으면 로그와 예전 jar를 정리한다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "1 - max(disk_free_bytes{job=\"like-knu\"}) / max(disk_total_bytes{job=\"like-knu\"})",
+     "legendFormat": "디스크",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0,
+     "max": 1
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "디스크"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 25,
+   "gridPos": {
+    "x": 16,
+    "y": 53,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "row",
+   "title": "외부에서 본 응답",
+   "collapsed": false,
+   "panels": [],
+   "id": 26,
+   "gridPos": {
+    "x": 0,
+    "y": 61,
+    "w": 24,
+    "h": 1
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "상태 확인 응답 시간",
+   "description": "서울만 느리면 국내 구간, 둘 다 느리면 서버를 의심한다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "avg by (probe) (probe_duration_seconds{job=\"like-knu-health\"})",
+     "legendFormat": "{{probe}}",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Seoul"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Tokyo"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 27,
+   "gridPos": {
+    "x": 0,
+    "y": 62,
+    "w": 12,
+    "h": 7
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "상태 확인 성공률",
+   "description": "최근 5분 동안 성공한 비율. 두 곳을 합쳐 10번 중 4번 이상 실패하면 메일이 온다.",
+   "interval": "1m",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "grafanacloud-prom"
+     },
+     "refId": "A",
+     "expr": "avg by (probe) (avg_over_time(probe_success{job=\"like-knu-health\"}[5m]))",
+     "legendFormat": "{{probe}}",
+     "instant": false,
+     "range": true,
+     "format": "time_series"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0,
+     "max": 1
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Seoul"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Tokyo"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 28,
+   "gridPos": {
+    "x": 12,
+    "y": 62,
+    "w": 12,
+    "h": 7
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "grafanacloud-prom"
+   }
+  }
+ ],
+ "description": "공주대 앱 서버의 상태, 이용, 수집 작업, 자원을 한 화면에서 본다. 세로선은 앱이 다시 켜진 시각이다.",
+ "annotations": {
+  "list": [
+   {
+    "name": "배포·재시작",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "grafanacloud-prom"
+    },
+    "enable": true,
+    "iconColor": "#e24d8b",
+    "expr": "changes(process_start_time_milliseconds{job=\"like-knu\"}[2m]) > 0",
+    "step": "60s",
+    "titleFormat": "앱이 다시 켜짐"
+   }
+  ]
+ }
+}

@@ -1,6 +1,8 @@
 dependencies {
     implementation project(':like-knu-data')
     implementation project(':like-knu-common')
+    implementation 'org.apache.pdfbox:pdfbox:3.0.8'
+    implementation 'kr.dogfoot:hwplib:1.1.11'
 }
 
 tasks.named('test') {

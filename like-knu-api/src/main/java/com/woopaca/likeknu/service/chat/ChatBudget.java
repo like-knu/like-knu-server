@@ -87,7 +87,7 @@ class ChatBudget {
         return month.atDay(Math.min(startDay, month.lengthOfMonth()));
     }
 
-    private static boolean isAccountError(Throwable error) {
+    static boolean isAccountError(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof AnthropicServiceException exception) {
                 String message = String.valueOf(exception.getMessage()).toLowerCase();

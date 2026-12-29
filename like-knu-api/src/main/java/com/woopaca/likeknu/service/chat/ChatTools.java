@@ -8,7 +8,9 @@ import com.woopaca.likeknu.controller.dto.menu.MealListResponse;
 import com.woopaca.likeknu.controller.dto.schedule.ScheduleDto;
 import com.woopaca.likeknu.controller.dto.schedule.ScheduleSearchResponse;
 import com.woopaca.likeknu.entity.Announcement;
+import com.woopaca.likeknu.entity.AnnouncementAttachmentContent;
 import com.woopaca.likeknu.entity.AnnouncementContent;
+import com.woopaca.likeknu.entity.AnnouncementImageContent;
 import com.woopaca.likeknu.entity.Cafeteria;
 import com.woopaca.likeknu.entity.Department;
 import com.woopaca.likeknu.entity.Shuttle;
@@ -33,6 +35,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.DateTimeException;
 import java.time.DayOfWeek;
@@ -55,7 +59,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -74,6 +80,15 @@ public class ChatTools {
     private static final int MAX_PAST_SCHEDULES = 5;
     private static final String IF_NOT_FOUND = "물어본 내용이 이 본문에 없으면 아직 답하지 않는다. 검색 결과에서 같은 주제의 "
             + "다른 공지를 골라 read_announcement로 읽는다. 신청, 변경, 환불 안내에도 전체 일정이 적혀 있다.";
+    private static final String IF_NOT_FOUND_IN_ASKED = "학생이 보면서 묻는 공지다. 물어본 내용이 이 본문에 없으면 "
+            + "이 공지에는 적혀 있지 않다고 답하고, 원문을 확인하라고 안내한다. 다른 공지의 내용으로 대신 답하지 않는다.";
+    private static final String IF_NOT_FOUND_IN_BODY = "물어본 내용이 이 본문에 없으면 아직 답하지 않는다. read_attachments로 "
+            + "이 공지의 첨부파일을 읽은 뒤에 답한다.";
+    private static final String IMAGE_STATUS = "이미지를 읽고 있어요";
+    private static final String REFUND_NOTICE = "'" + AnnouncementRefund.MARK
+            + "'은 앱이 붙인 설명이다. 그대로 옮겨 적지 말고 내용에 맞게 답한다.";
+    /** 본문이 이보다 짧으면 대부분 자세한 내용이 첨부파일이나 이미지에 있어 함께 읽는다. */
+    private static final int SHORT_CONTENT = 200;
     /** 접수 기간이 긴 공모전도 대부분 들어오는 기간 */
     private static final int ONGOING_DAYS = 90;
     static final int OLD_DAYS = 180;
@@ -97,6 +112,14 @@ public class ChatTools {
     private static final Set<String> IGNORED_SCHEDULE_WORDS = Set.of("날짜", "일정", "기간", "일자", "일시", "언제", "납부");
     /** 다른 학과를 말하면서 학생 자신의 학과를 묻는 말 */
     private static final Pattern OWN_DEPARTMENT = Pattern.compile("(우리|저희|내|제)\\s*(학과|학부|과(?![가-힣]*목|제|정))");
+    /** 생활관이 입실 신청을 따로 받는 대상 */
+    private static final Pattern DORMITORY_APPLICANT = Pattern.compile("정시|수시|편입|신입생");
+    private static final Pattern DORMITORY_WORD = Pattern.compile("기숙사|생활관|입실|입사");
+    /** 모든 대상의 입실 신청 일정을 미리 알리는 공지의 제목에 있는 말 */
+    private static final String DORMITORY_SCHEDULE = "생활관 선발 일정";
+    private static final String DORMITORY_SCHEDULE_NOTICE = "물어본 대상의 최근 생활관 공지는 없어, 모든 대상의 일정이 함께 적힌 "
+            + "'선발 일정' 공지를 결과에 넣었다. 아직 답하지 말고 이 공지의 본문과 첨부파일을 읽은 뒤, 예정된 일정이라고 밝혀 답한다. "
+            + "지난 학년도 공지의 기간으로 답하지 않는다.";
     private static final Pattern FRACTION = Pattern.compile("(\\d{1,3})\\s*분의\\s*(\\d{1,3})");
     private static final Duration PERIOD_TIME_LIMIT = Duration.ofSeconds(10);
     private static final Duration DELETED_TIME_LIMIT = Duration.ofSeconds(3);
@@ -110,6 +133,8 @@ public class ChatTools {
     private final ScheduleService scheduleService;
     private final AnnouncementFinder announcementFinder;
     private final AnnouncementContentReader contentReader;
+    private final AnnouncementAttachmentReader attachmentReader;
+    private final AnnouncementImageReader imageReader;
     private final ShuttleOperationFinder shuttleOperationFinder;
     private final AnnouncementRepository announcementRepository;
     private final DepartmentRepository departmentRepository;
@@ -118,6 +143,7 @@ public class ChatTools {
     public ChatTools(CafeteriaRepository cafeteriaRepository, ShuttleRepository shuttleRepository,
                      MenuService menuService, ScheduleService scheduleService,
                      AnnouncementFinder announcementFinder, AnnouncementContentReader contentReader,
+                     AnnouncementAttachmentReader attachmentReader, AnnouncementImageReader imageReader,
                      ShuttleOperationFinder shuttleOperationFinder,
                      AnnouncementRepository announcementRepository,
                      DepartmentRepository departmentRepository,
@@ -128,6 +154,8 @@ public class ChatTools {
         this.scheduleService = scheduleService;
         this.announcementFinder = announcementFinder;
         this.contentReader = contentReader;
+        this.attachmentReader = attachmentReader;
+        this.imageReader = imageReader;
         this.shuttleOperationFinder = shuttleOperationFinder;
         this.announcementRepository = announcementRepository;
         this.departmentRepository = departmentRepository;
@@ -273,22 +301,23 @@ public class ChatTools {
                         departmentRepository.findById(session.departmentId()).orElseThrow());
             }
             if (category != Category.DEPARTMENT) {
-                return search(keyword, new Scope(target, category, selected, false, since), session);
+                return withOwnDepartment(search(keyword, new Scope(target, category, selected, false, since), session),
+                        session);
             }
             if (session.departmentId() == null) {
                 session.addSource(ChatSource.of(Type.DEPARTMENT_SELECT, "학과 선택", null));
                 return new Notice("학생이 앱에서 학과를 고르지 않았다. 질문에 학과 이름이 있으면 그 이름을 departmentName에 넣어 "
                         + "다시 찾는다. 없으면 학과를 고르거나 학과 이름을 알려 달라고 안내한다.");
             }
-            return searchDepartment(keyword, departmentRepository.findById(session.departmentId()).orElseThrow(),
-                    since, session);
+            return withOwnDepartment(searchDepartment(keyword,
+                    departmentRepository.findById(session.departmentId()).orElseThrow(), since, session), session);
         };
         return run(context, "공지를 찾고 있어요", session -> searchExisting(search, isOngoing, session));
     }
 
     @Tool(name = "read_announcement", description = """
-            search_announcements에서 찾은 공지의 본문을 읽는다. 신청 기간, 대상, 금액, 방법처럼 제목만으로 알 수 없는 \
-            내용을 물으면 쓴다.""")
+            search_announcements에서 찾은 공지의 본문과 이미지의 글자를 읽는다. 신청 기간, 대상, 금액, 방법처럼 제목만으로 \
+            알 수 없는 내용이나 공지 이미지를 물으면 쓴다.""")
     public Object readAnnouncement(
             @ToolParam(description = "search_announcements 결과의 number") int number,
             ToolContext context
@@ -308,10 +337,77 @@ public class ChatTools {
             }
             session.addSource(ChatSource.announcement(announcement));
             return read
-                    .<Object>map(content -> toAnnouncementDetail(announcement, content))
+                    .<Object>map(content -> toAnnouncementDetail(announcement, content, session))
                     .orElseGet(() -> new Notice("지금은 이 공지의 본문을 읽을 수 없다. 제목과 날짜만 알려 주고, "
                             + "내용은 답변 아래의 원문에서 확인하라고 안내한다."));
         });
+    }
+
+    @Tool(name = "read_attachments", description = """
+            공지에 붙은 PDF와 한글 문서의 글자를 읽는다. jpg, png 같은 이미지는 읽지 못한다. \
+            read_announcement로 읽은 본문에 물어본 내용이 없고, 첨부파일을 아직 읽지 않았다고 나올 때만 쓴다.""")
+    public Object readAttachments(
+            @ToolParam(description = "search_announcements 결과의 number") int number,
+            ToolContext context
+    ) {
+        return run(context, "첨부파일을 읽고 있어요", session -> {
+            Announcement announcement = session.findAnnouncementId(number)
+                    .flatMap(announcementRepository::findById)
+                    .orElse(null);
+            if (announcement == null) {
+                return new Notice("이 번호의 공지가 없다. 먼저 search_announcements로 찾는다.");
+            }
+            session.addSource(ChatSource.announcement(announcement));
+            AnnouncementAttachmentContent attachment = attachmentReader.read(announcement).orElse(null);
+            List<String> notices = new ArrayList<>(describeAttachment(attachment));
+            String original = attachment == null ? "" : attachment.getContent();
+            notices.addAll(describeMismatches(original, announcement));
+            String text = AnnouncementRefund.describeAttachment(
+                    original, announcement.getAnnouncementDate(), LocalDate.now());
+            if (!text.equals(original)) {
+                notices.add(REFUND_NOTICE);
+            }
+            return new AttachmentDetail(announcement.getAnnouncementTitle(),
+                    formatDate(announcement.getAnnouncementDate()), notices.isEmpty() ? null : String.join(" ", notices),
+                    addPercents(text), ifNotFound(announcement, session));
+        });
+    }
+
+    @Tool(name = "read_images", description = """
+            공지 이미지의 글자를 읽는다. 학생이 이미지에 적힌 내용을 물었고, read_announcement 결과에 이미지를 아직 읽지 \
+            않았다고 나올 때만 쓴다.""")
+    public Object readImages(
+            @ToolParam(description = "search_announcements 결과의 number") int number,
+            ToolContext context
+    ) {
+        return run(context, IMAGE_STATUS, session -> {
+            Announcement announcement = session.findAnnouncementId(number)
+                    .flatMap(announcementRepository::findById)
+                    .orElse(null);
+            if (announcement == null) {
+                return new Notice("이 번호의 공지가 없다. 먼저 search_announcements로 찾는다.");
+            }
+            session.addSource(ChatSource.announcement(announcement));
+            if (AnnouncementAttachmentReader.isPeopleListTitle(announcement.getAnnouncementTitle())) {
+                return new Notice(describePeopleList(announcement, session));
+            }
+            AnnouncementImageContent image = readImages(announcement, session).orElse(null);
+            List<String> notices = new ArrayList<>(describeImage(image));
+            String original = image == null ? "" : image.getContent();
+            notices.addAll(describeMismatches(original, announcement));
+            String text = AnnouncementRefund.describeAttachment(
+                    original, announcement.getAnnouncementDate(), LocalDate.now());
+            if (!text.equals(original)) {
+                notices.add(REFUND_NOTICE);
+            }
+            return new ImageDetail(announcement.getAnnouncementTitle(),
+                    formatDate(announcement.getAnnouncementDate()), notices.isEmpty() ? null : String.join(" ", notices),
+                    addPercents(text), ifNotFound(announcement, session));
+        });
+    }
+
+    private static String ifNotFound(Announcement announcement, ChatToolSession session) {
+        return session.isAsked(announcement.getId()) ? IF_NOT_FOUND_IN_ASKED : IF_NOT_FOUND;
     }
 
     /** 질문에 나온 학과와 학생이 고른 학과를 함께 찾는다. */
@@ -342,6 +438,21 @@ public class ChatTools {
                 found.announcements(), found.deleted());
     }
 
+    /** 학생의 학과인지 모르면 본문을 읽지 않고 "이 학과 학생이라면 확인해 보세요"라고만 하거나, 어느 학과인지 되묻는다. */
+    private Object withOwnDepartment(Object result, ChatToolSession session) {
+        if (session.departmentId() == null || !(result instanceof AnnouncementSearch found)) {
+            return result;
+        }
+        Department selected = departmentRepository.findById(session.departmentId()).orElseThrow();
+        if (found.announcements().stream().noneMatch(item -> item.board().equals(selected.getName()))) {
+            return result;
+        }
+        String notice = "학생이 고른 학과는 " + selected.getName() + "다. board가 " + selected.getName() + "인 공지는 학생 본인의 학과 "
+                + "공지이므로, 질문과 관련 있으면 먼저 본문을 읽어 답한다. 학과를 되묻거나 '이 학과 학생이라면'이라고 하지 않는다.";
+        return new AnnouncementSearch(found.notice() == null ? notice : notice + " " + found.notice(),
+                found.announcements(), found.deleted());
+    }
+
     private boolean isCollected(Department department) {
         return department.isCollecting() && department.getLastCollectedAt() != null;
     }
@@ -358,6 +469,16 @@ public class ChatTools {
 
     private Object search(String keyword, Scope scope, ChatToolSession session) {
         Found found = announcementFinder.find(keyword, scope);
+        Optional<Announcement> dormitorySchedule = findDormitorySchedule(keyword, scope, found);
+        if (dormitorySchedule.isPresent()) {
+            found = new Found(Stream.concat(dormitorySchedule.stream(), found.announcements().stream())
+                    .distinct().limit(scope.limit()).toList(), found.isPartial());
+        }
+        return toSearchResult(keyword, scope, found, dormitorySchedule.isPresent(), session);
+    }
+
+    private Object toSearchResult(String keyword, Scope scope, Found found, boolean hasDormitorySchedule,
+                                  ChatToolSession session) {
         session.suggestSources(found.announcements()
                 .stream()
                 .map(ChatSource::announcement)
@@ -375,7 +496,10 @@ public class ChatTools {
             return new Notice((scope.since() == null ? "" : "최근 " + ONGOING_DAYS + "일 안에 올라온 공지 중 ")
                     + "제목에 이 단어가 들어간 공지가 없다. 더 짧거나 비슷한 단어로 한 번 더 찾아볼 수 있다.");
         }
-        return new AnnouncementSearch(describe(found),
+        String notice = Stream.of(describe(found), hasDormitorySchedule ? DORMITORY_SCHEDULE_NOTICE : null)
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining(" "));
+        return new AnnouncementSearch(notice.isEmpty() ? null : notice,
                 found.announcements()
                         .stream()
                         .map(announcement -> toAnnouncementItem(announcement, session))
@@ -388,6 +512,33 @@ public class ChatTools {
                 + String.join(", ", deleted.stream().map(Announcement::getAnnouncementTitle).distinct().toList())
                 + ". 이 공지를 물었다면 다시 찾지 말고, 삭제되어 내용을 확인할 수 없다고 먼저 답한다. "
                 + "작년 공지나 이름이 다른 기관의 공지를 물어본 공지처럼 답하지 않고, 원문을 확인하라고도 하지 않는다.";
+    }
+
+    /**
+     * 정시 합격자처럼 대상별 공지가 아직 없을 때, 모든 대상의 일정이 함께 적힌 공지를 놓치지 않게 한다.
+     * 생활관 게시판에는 다른 캠퍼스의 글로만 올라오기도 해서 게시판을 가리지 않고 찾는다.
+     */
+    private Optional<Announcement> findDormitorySchedule(String keyword, Scope scope, Found found) {
+        if (keyword == null || scope.onlyDepartment()
+                || scope.category() != Category.DORMITORY && !DORMITORY_WORD.matcher(keyword).find()) {
+            return Optional.empty();
+        }
+        LocalDate oldest = LocalDate.now().minusDays(OLD_DAYS);
+        boolean isMissing = DORMITORY_APPLICANT.matcher(keyword)
+                .results()
+                .map(MatchResult::group)
+                .anyMatch(applicant -> found.announcements().stream().noneMatch(item ->
+                        !item.getAnnouncementDate().isBefore(oldest)
+                                && item.getAnnouncementTitle().contains(applicant)));
+        if (!isMissing) {
+            return Optional.empty();
+        }
+        Found schedules = announcementFinder.find(DORMITORY_SCHEDULE,
+                new Scope(scope.campus(), null, List.of(), false, null));
+        return schedules.isPartial() ? Optional.empty() : schedules.announcements()
+                .stream()
+                .filter(item -> !item.getAnnouncementDate().isBefore(oldest))
+                .findFirst();
     }
 
     private String describe(Found found) {
@@ -445,7 +596,9 @@ public class ChatTools {
                 + "'" + AnnouncementPeriod.OTHER_DATE.strip() + "'로 시작하는 날짜만 보고 진행 중이라고 하지 않는다. "
                 + "'28일까지'처럼 월이 없으면 postedDate 뒤에 처음 오는 그 날짜로 보고, '오늘까지'는 postedDate로 본다."
                 + (items.size() < AnnouncementFinder.MAX_ONGOING_RESULTS ? ""
-                : " 최신 " + items.size() + "건만 확인했으므로 더 있을 수 있다고 덧붙인다.");
+                : " 최신 공지 " + items.size() + "건만 확인했으므로 '하나 있다'거나 '이것뿐이다'라고 단정하지 않는다. "
+                + "최근 공지 " + items.size() + "건에서 찾은 것이고 더 있을 수 있다고 답변 첫머리에 밝힌다. 주제 없이 물었으면 "
+                + "장학금, 공모전처럼 주제를 정해 물으면 더 찾을 수 있다고 안내한다.");
         return new AnnouncementSearch(
                 search.notice() == null ? notice : search.notice() + " " + notice, items, search.deleted());
     }
@@ -474,6 +627,7 @@ public class ChatTools {
 
     private List<String> toPeriods(Announcement announcement, AnnouncementContent content) {
         List<String> periods = new ArrayList<>(AnnouncementPeriod.findLines(content.getContent()));
+        periods.addAll(describeMismatches(String.join("\n", periods), announcement));
         if (AnnouncementContentReader.isOutdated(content, announcement)) {
             periods.add(describeOutdated(content));
         }
@@ -493,27 +647,54 @@ public class ChatTools {
                 formatDate(announcement.getAnnouncementDate()), board, campus, null);
     }
 
-    private AnnouncementDetail toAnnouncementDetail(Announcement announcement, AnnouncementContent content) {
+    private AnnouncementDetail toAnnouncementDetail(Announcement announcement, AnnouncementContent content,
+                                                    ChatToolSession session) {
         List<String> attachments = content.getAttachmentNames();
+        boolean hasText = StringUtils.hasText(content.getContent());
+        boolean isReadable = attachments.stream().anyMatch(AnnouncementAttachmentReader::isReadable);
+        boolean isRead = isReadable && content.getContent().length() <= SHORT_CONTENT;
         List<String> notices = new ArrayList<>();
         if (AnnouncementContentReader.isOutdated(content, announcement)) {
             notices.add(describeOutdated(content));
         }
-        if (!StringUtils.hasText(content.getContent())) {
+        boolean isPeopleList = AnnouncementAttachmentReader.isPeopleListTitle(announcement.getAnnouncementTitle());
+        boolean isImageRead = content.isHasImage() && !isPeopleList && content.getContent().length() <= SHORT_CONTENT;
+        CompletableFuture<Optional<AnnouncementImageContent>> images = isImageRead
+                ? startReadingImages(announcement, session) : CompletableFuture.completedFuture(Optional.empty());
+        String attachmentText = null;
+        if (isRead) {
+            session.showStatus("첨부파일을 읽고 있어요");
+            AnnouncementAttachmentContent attachment = attachmentReader.read(announcement).orElse(null);
+            attachmentText = attachment == null || attachment.getContent().isEmpty() ? null : attachment.getContent();
+            notices.addAll(describeAttachment(attachment));
+        } else if (isReadable) {
+            notices.add("첨부파일은 아직 읽지 않았다. 물어본 내용이 본문에 없으면 read_attachments로 읽는다.");
+        } else if (hasText && !attachments.isEmpty()) {
+            notices.add("첨부파일의 내용은 읽지 못했다. 물어본 내용이 본문에 없으면 원문을 확인하라고 안내한다.");
+        }
+        AnnouncementImageContent image = images.join().orElse(null);
+        String imageText = image == null || image.getContent().isEmpty() ? null : image.getContent();
+        if (content.isHasImage() && isPeopleList) {
+            notices.add(describePeopleList(announcement, session));
+        } else if (!hasText && attachmentText == null && imageText == null) {
             notices.add("본문이 이미지나 첨부파일로만 되어 있어 읽을 수 없다. 내용을 추측하지 말고 원문을 확인하라고 안내한다.");
-        } else if (content.isHasImage() || !attachments.isEmpty()) {
-            notices.add("이미지와 첨부파일의 내용은 읽지 못했다. 물어본 내용이 본문에 없으면 원문을 확인하라고 안내한다.");
+        } else if (content.isHasImage() && !isImageRead) {
+            notices.add("이미지는 아직 읽지 않았다. 학생이 이미지에 적힌 내용을 물었으면 read_images로 읽는다.");
+        } else if (content.isHasImage()) {
+            notices.addAll(describeImage(image));
         }
-        List<String> mismatches = StringUtils.hasText(content.getContent())
-                ? AnnouncementWeekday.findMismatches(content.getContent(), announcement.getAnnouncementDate()) : List.of();
-        if (!mismatches.isEmpty()) {
-            notices.add("본문에 날짜와 요일이 맞지 않는 곳이 있다: " + String.join(", ", mismatches)
-                    + ". 이 날짜를 말할 때는 적힌 대로 전하고, 공지의 날짜와 요일이 서로 맞지 않으니 문의처에 확인하라고 알린다.");
-        }
+        notices.addAll(describeMismatches(Stream.of(content.getContent(), attachmentText, imageText)
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining("\n")), announcement));
         String described = AnnouncementRefund.describe(content.getContent(), announcement.getAnnouncementDate(),
                 LocalDate.now());
-        if (!Objects.equals(described, content.getContent())) {
-            notices.add("본문의 '" + AnnouncementRefund.MARK + "'은 앱이 붙인 설명이다. 그대로 옮겨 적지 말고 내용에 맞게 답한다.");
+        String describedAttachment = AnnouncementRefund.describeAttachment(
+                attachmentText, announcement.getAnnouncementDate(), LocalDate.now());
+        String describedImage = AnnouncementRefund.describeAttachment(
+                imageText, announcement.getAnnouncementDate(), LocalDate.now());
+        if (!Objects.equals(described, content.getContent()) || !Objects.equals(describedAttachment, attachmentText)
+                || !Objects.equals(describedImage, imageText)) {
+            notices.add(REFUND_NOTICE);
         }
         String text = addPercents(described);
         if (!Objects.equals(text, described)) {
@@ -521,7 +702,86 @@ public class ChatTools {
         }
         return new AnnouncementDetail(announcement.getAnnouncementTitle(),
                 formatDate(announcement.getAnnouncementDate()),
-                notices.isEmpty() ? null : String.join(" ", notices), text, attachments, IF_NOT_FOUND);
+                notices.isEmpty() ? null : String.join(" ", notices), text, attachments, addPercents(describedAttachment),
+                addPercents(describedImage),
+                isReadable && !isRead ? IF_NOT_FOUND_IN_BODY : ifNotFound(announcement, session));
+    }
+
+    /** 읽지 않은 것을 읽지 못했다고 하면 AI가 이미지를 아예 읽을 수 없다고 답한다. */
+    private static String describePeopleList(Announcement announcement, ChatToolSession session) {
+        return "이 공지의 이미지는 이름이 나열된 명단일 수 있어 읽지 않았다. 이미지를 읽을 수 없다고 하지 말고, 이 공지의 이미지는 명단일 수 "
+                + "있어 읽지 않는다고 말한다. 내용을 추측하지 말고 원문을 확인하라고 안내한다."
+                + (session.isAsked(announcement.getId()) ? ""
+                : " 답하기 전에 같은 행사의 모집이나 안내 공지를 찾아 read_announcement로 읽고, 거기에 있는 내용을 알려 준다.");
+    }
+
+    /** 첨부파일을 기다리는 동안 함께 읽는다. */
+    private CompletableFuture<Optional<AnnouncementImageContent>> startReadingImages(
+            Announcement announcement, ChatToolSession session) {
+        session.showStatus(IMAGE_STATUS);
+        return Mono.fromCallable(() -> readImages(announcement, session))
+                .subscribeOn(Schedulers.boundedElastic())
+                .onErrorReturn(Optional.empty())
+                .toFuture();
+    }
+
+    /** @return 이미지의 글자. 이 답변에서 이미지를 기다릴 수 있는 시간을 다 썼거나 읽지 못했으면 비어 있다. */
+    private Optional<AnnouncementImageContent> readImages(Announcement announcement, ChatToolSession session) {
+        long startedAt = System.nanoTime();
+        try {
+            return imageReader.read(announcement, session.meter(), session.imageWait());
+        } finally {
+            session.waitedForImages(Duration.ofNanos(System.nanoTime() - startedAt));
+        }
+    }
+
+    /** @param image 이미지를 읽지 못했으면 null */
+    private static List<String> describeImage(AnnouncementImageContent image) {
+        if (image == null || image.getContent().isEmpty() && image.getUnreadCount() > 0) {
+            return List.of("이미지의 내용은 읽지 못했다. 물어본 내용이 없으면 원문을 확인하라고 안내한다.");
+        }
+        List<String> notices = new ArrayList<>();
+        if (image.getFetchedAt().isBefore(LocalDateTime.now().minus(AnnouncementContentReader.EXPIRY))) {
+            notices.add("이미지는 " + formatDate(image.getFetchedAt().toLocalDate())
+                    + "에 읽은 내용이다. 그 뒤에 바뀌었을 수 있으니 원문을 확인하라고 안내한다.");
+        }
+        if (!image.getContent().isEmpty()) {
+            notices.add("imageContent는 공지 이미지에서 옮긴 글자라 틀린 글자가 있을 수 있다. 표는 '|'로 칸을 나눴으니 첫 행의 "
+                    + "제목과 같은 자리의 값을 읽는다. imageContent를 보고 답했으면, 이미지에서 읽은 내용이니 원문도 확인하라고 덧붙인다.");
+        }
+        if (image.getUnreadCount() > 0) {
+            notices.add("읽지 못한 이미지가 " + image.getUnreadCount() + "개 있다. 물어본 내용이 없으면 원문을 확인하라고 안내한다.");
+        }
+        return notices;
+    }
+
+    /** @param attachment 첨부파일을 읽지 못했으면 null */
+    private List<String> describeAttachment(AnnouncementAttachmentContent attachment) {
+        if (attachment == null) {
+            return List.of("지금은 첨부파일을 읽을 수 없다. 물어본 내용이 본문에 없으면 원문을 확인하라고 안내한다.");
+        }
+        List<String> notices = new ArrayList<>();
+        if (attachment.getFetchedAt().isBefore(LocalDateTime.now().minus(AnnouncementContentReader.EXPIRY))) {
+            notices.add("첨부파일은 " + formatDate(attachment.getFetchedAt().toLocalDate())
+                    + "에 읽은 내용이다. 그 뒤에 바뀌었을 수 있으니 원문을 확인하라고 안내한다.");
+        }
+        if (!attachment.getContent().isEmpty()) {
+            notices.add("attachmentContent는 첨부파일의 글자다. 표는 한 줄이 한 행이고 '|'로 칸을 나눴으니, 첫 행의 제목과 "
+                    + "같은 자리의 값을 읽는다. 대상이나 캠퍼스마다 값이 다르면 나누어 답한다.");
+        }
+        if (!attachment.getUnreadFileNames().isEmpty()) {
+            notices.add("읽지 못한 첨부파일: " + String.join(", ", attachment.getUnreadFileNames())
+                    + ". 물어본 내용이 여기에 있을 것 같으면 원문에서 이 파일을 확인하라고 안내한다.");
+        }
+        return notices;
+    }
+
+    private static List<String> describeMismatches(String text, Announcement announcement) {
+        List<String> mismatches = StringUtils.hasText(text)
+                ? AnnouncementWeekday.findMismatches(text, announcement.getAnnouncementDate()) : List.of();
+        return mismatches.isEmpty() ? List.of()
+                : List.of("공지에 날짜와 요일이 맞지 않는 곳이 있다: " + String.join(", ", mismatches)
+                + ". 이 날짜를 말할 때는 적힌 대로 전하고, 공지의 날짜와 요일이 서로 맞지 않으니 문의처에 확인하라고 알린다.");
     }
 
     /** AI가 "6분의 5"를 1보다 큰 값으로 잘못 읽는 일이 있어 비율 바로 옆에 계산한 값을 붙인다. */
@@ -754,7 +1014,14 @@ public class ChatTools {
      * @param ifNotFound 본문 하나만 읽고 없다고 답하지 않도록 본문 바로 뒤에 두는 안내
      */
     record AnnouncementDetail(String title, String postedDate, String notice, String content, List<String> attachments,
-                              String ifNotFound) {
+                              String attachmentContent, String imageContent, String ifNotFound) {
+    }
+
+    record AttachmentDetail(String title, String postedDate, String notice, String attachmentContent,
+                            String ifNotFound) {
+    }
+
+    record ImageDetail(String title, String postedDate, String notice, String imageContent, String ifNotFound) {
     }
 
     record Notice(String notice) {

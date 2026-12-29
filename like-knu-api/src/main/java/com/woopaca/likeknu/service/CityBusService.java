@@ -7,6 +7,7 @@ import com.woopaca.likeknu.controller.dto.citybus.CityBusesArrivalTimeResponse;
 import com.woopaca.likeknu.controller.dto.citybus.CityBusesResponse;
 import com.woopaca.likeknu.controller.dto.citybus.MainCityBusResponse;
 import com.woopaca.likeknu.entity.CityBus;
+import com.woopaca.likeknu.entity.OperatingDay;
 import com.woopaca.likeknu.entity.Route;
 import com.woopaca.likeknu.repository.CityBusRepository;
 import com.woopaca.likeknu.repository.RouteRepository;
@@ -24,7 +25,6 @@ import java.util.Optional;
 public class CityBusService {
 
     private static final int MAX_MAIN_ROUTES_SIZE = 3;
-    private static final int MAX_ARRIVAL_TIMES_SIZE = 5;
 
     private final RouteRepository routeRepository;
     private final CityBusRepository cityBusRepository;
@@ -60,7 +60,7 @@ public class CityBusService {
     private Optional<CityBus> findEarliestCityBus(List<CityBus> buses) {
         return buses.stream()
                 .filter(cityBus -> cityBus.getEarliestArrivalTimeWithinRange() != null)
-                .min(Comparator.comparing(CityBus::getEarliestArrivalTimeWithinRange));
+                .min(Comparator.comparing(CityBus::getEarliestArrivalTimeWithinRange, OperatingDay.order(LocalTime.now())));
     }
 
     /**
@@ -85,8 +85,7 @@ public class CityBusService {
                 .flatMap(cityBus -> cityBus.getArrivalTimesWithinRange()
                         .stream()
                         .map(arrivalTime -> CityBusesArrivalTimeResponse.of(cityBus, arrivalTime, currentTime)))
-                .sorted(Comparator.comparing(CityBusesArrivalTimeResponse::arrivalAt))
-                .limit(MAX_ARRIVAL_TIMES_SIZE)
+                .sorted(Comparator.comparing(CityBusesArrivalTimeResponse::arrivalAt, OperatingDay.order(LocalTime.now())))
                 .toList();
         return CityBusesResponse.of(route, cityBusesArrivalTime);
     }
@@ -101,10 +100,10 @@ public class CityBusService {
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 경로입니다."));
         List<CityBusesArrivalTimeResponse> list = cityBusRepository.findByRoutesContaining(route)
                 .stream()
-                .flatMap(cityBus -> cityBus.getArrivalTimes()
+                .flatMap(cityBus -> cityBus.getAvailableArrivalTimes()
                         .stream()
                         .map(arrivalTime -> CityBusesArrivalTimeResponse.of(cityBus, arrivalTime, LocalTime.now())))
-                .sorted(Comparator.comparing(CityBusesArrivalTimeResponse::arrivalAt))
+                .sorted(Comparator.comparing(CityBusesArrivalTimeResponse::arrivalAt, OperatingDay.order(LocalTime.now())))
                 .toList();
         return CityBusesResponse.of(route, list);
     }
@@ -121,7 +120,7 @@ public class CityBusService {
                             .stream()
                             .map(CityBus::getEarliestArrivalTime)
                             .filter(Objects::nonNull)
-                            .min(LocalTime::compareTo)
+                            .min(OperatingDay.order(LocalTime.now()))
                             .orElse(null);
                     return CityBusRoutesResponse.of(route, nextArrivalTime);
                 })

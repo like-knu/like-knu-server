@@ -15,6 +15,8 @@ final class AnnouncementRefund {
 
     static final String MARK = "[앱이 확인한 내용]";
 
+    /** 첨부파일에서 표의 제목과 신청 기간을 찾아볼 줄 수 */
+    private static final int MAX_LINES_BEFORE = 8;
     private static final String DATE = "(?:'?(20\\d{2}|\\d{2})\\s*\\.\\s*)?(\\d{1,2})\\s*\\.\\s*(\\d{1,2})\\s*\\.?"
             + "\\s*(?:\\([월화수목금토일]\\))?";
     private static final Pattern RANGE = Pattern.compile(DATE + "\\s*[~∼～]\\s*(?:" + DATE + ")?");
@@ -47,10 +49,47 @@ final class AnnouncementRefund {
         if (rows.size() < 2) {
             return content;
         }
-        lines.add(last + 1, MARK + " " + describeToday(rows, today) + describeMissingDays(rows)
-                + describePeriod(content));
+        lines.add(last + 1, summarize(rows, today, content));
         return TWO_CASES.matcher(String.join("\n", lines)).replaceAll(
                 "$1\n※ $2 (환불을 신청했을 때의 일이다. 신청하지 않았을 때 취소된다는 뜻이 아니다)");
+    }
+
+    /**
+     * 첨부파일에는 여러 안내와 표가 함께 있어, 바로 위에서 환불을 말한 표에만 설명을 붙인다.
+     *
+     * @return 환불액 표가 없으면 받은 글자 그대로
+     */
+    static String describeAttachment(String content, LocalDate postedDate, LocalDate today) {
+        if (content == null || !content.contains("환불")) {
+            return content;
+        }
+        List<String> lines = List.of(content.split("\n", -1));
+        List<String> described = new ArrayList<>();
+        int previousEnd = 0;
+        for (int index = 0; index < lines.size(); ) {
+            int start = index;
+            List<Row> rows = new ArrayList<>();
+            for (Row row = toRow(lines.get(index), postedDate); row != null;
+                 row = index < lines.size() ? toRow(lines.get(index), postedDate) : null) {
+                rows.add(row);
+                index++;
+            }
+            if (rows.isEmpty()) {
+                described.add(lines.get(index++));
+                continue;
+            }
+            described.addAll(lines.subList(start, index));
+            String before = String.join("\n", lines.subList(Math.max(previousEnd, start - MAX_LINES_BEFORE), start));
+            if (rows.size() > 1 && before.contains("환불")) {
+                described.add(summarize(rows, today, before));
+            }
+            previousEnd = index;
+        }
+        return String.join("\n", described);
+    }
+
+    private static String summarize(List<Row> rows, LocalDate today, String content) {
+        return MARK + " " + describeToday(rows, today) + describeMissingDays(rows) + describePeriod(content);
     }
 
     private static String describeToday(List<Row> rows, LocalDate today) {

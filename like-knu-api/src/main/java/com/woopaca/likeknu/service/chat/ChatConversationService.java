@@ -11,10 +11,12 @@ import com.woopaca.likeknu.entity.ChatConversation;
 import com.woopaca.likeknu.entity.ChatMessage;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.exception.BusinessException;
+import com.woopaca.likeknu.repository.AnnouncementRepository;
 import com.woopaca.likeknu.repository.ChatConversationRepository;
 import com.woopaca.likeknu.repository.ChatMessageRepository;
 import com.woopaca.likeknu.repository.DeviceDepartmentRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
+import com.woopaca.likeknu.service.chat.ChatTurn.AskedAnnouncement;
 import com.woopaca.likeknu.service.chat.ChatTurn.Exchange;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
@@ -55,15 +57,18 @@ public class ChatConversationService {
     private final ChatConversationRepository conversationRepository;
     private final ChatMessageRepository messageRepository;
     private final DeviceRepository deviceRepository;
+    private final AnnouncementRepository announcementRepository;
     private final DeviceDepartmentRepository deviceDepartmentRepository;
     private final ChatUsageLimiter usageLimiter;
     private final ObjectMapper objectMapper;
 
     /**
      * 질문과 빈 답변을 저장한다. 한 기기에서 동시에 하나만 진행되도록 기기 행을 잠그고 확인한다.
+     *
+     * @param announcementId 학생이 보면서 묻는 공지. 없으면 null
      */
     @Transactional
-    public ChatTurn begin(String deviceId, String conversationId, String content) {
+    public ChatTurn begin(String deviceId, String conversationId, String content, String announcementId) {
         String question = PersonalInfoMasker.mask(validateQuestion(content));
         if (!StringUtils.hasText(deviceId)) {
             throw new BusinessException("기기 정보를 확인할 수 없어요.");
@@ -74,6 +79,7 @@ public class ChatConversationService {
             throw new BusinessException("아직 답변을 만들고 있어요. 끝난 뒤에 다시 질문해 주세요.");
         }
         usageLimiter.validateRemaining(deviceId);
+        AskedAnnouncement announcement = StringUtils.hasText(announcementId) ? findAnnouncement(announcementId) : null;
 
         LocalDateTime now = LocalDateTime.now();
         ChatConversation conversation = StringUtils.hasText(conversationId)
@@ -89,7 +95,7 @@ public class ChatConversationService {
                 .map(selected -> selected.getDepartment().getId())
                 .orElse(null);
         return new ChatTurn(conversation.getPublicId(), answer.getId(), device.getCampus(), departmentId,
-                question, history);
+                question, announcement, history);
     }
 
     @Transactional
@@ -211,6 +217,12 @@ public class ChatConversationService {
     public void validateOwner(String deviceId, Long messageId) {
         messageRepository.findByIdAndConversation_Device_IdAndConversation_DeletedFalse(messageId, deviceId)
                 .orElseThrow(() -> new BusinessException("답변을 찾을 수 없어요."));
+    }
+
+    private AskedAnnouncement findAnnouncement(String announcementId) {
+        return announcementRepository.findById(announcementId)
+                .map(found -> new AskedAnnouncement(found.getId(), found.getAnnouncementTitle(), found.getAnnouncementDate()))
+                .orElseThrow(() -> new BusinessException("이 공지를 찾을 수 없어요. 공지를 빼고 질문해 주세요."));
     }
 
     private String validateQuestion(String content) {

@@ -1,69 +1,54 @@
 package com.woopaca.likeknu.job.citybus.service;
 
-import com.woopaca.likeknu.collector.bus.DepartureStop;
+import com.woopaca.likeknu.collector.bus.TagoArrival;
 import com.woopaca.likeknu.entity.CityBus;
-import com.woopaca.likeknu.job.citybus.dto.BusArrivalTimeMessage;
 import com.woopaca.likeknu.repository.CityBusRepository;
-import jakarta.validation.Valid;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataIntegrityViolationException;
+import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.Collections;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-@Slf4j
 @Service("jobCityBusService")
+@RequiredArgsConstructor
 public class CityBusService {
 
     private final CityBusRepository cityBusRepository;
 
-    public CityBusService(CityBusRepository cityBusRepository) {
-        this.cityBusRepository = cityBusRepository;
-    }
-
+    /** 정상 응답을 받은 정류장의 도착 시간을 바꾼다. 응답에 없는 버스는 비운다. 시간표를 쓰는 버스는 건드리지 않는다. */
     @Transactional
-    public void updateRealtimeBusArrivalTime(@Valid List<BusArrivalTimeMessage> busArrivalTimes) {
-        Map<DepartureStop, List<BusArrivalTimeMessage>> busArrivalTimesMap = busArrivalTimes.stream()
-                .collect(Collectors.groupingBy(BusArrivalTimeMessage::getDepartureStop));
-        busArrivalTimesMap.forEach(this::updateBusArrivalTimes);
-    }
-
-    private void updateBusArrivalTimes(DepartureStop departureStop, List<BusArrivalTimeMessage> busArrivalTimes) {
-        Map<String, List<BusArrivalTimeMessage>> busArrivalTimesMap = busArrivalTimes.stream()
-                .collect(Collectors.groupingBy(BusArrivalTimeMessage::getBusName));
-
-        List<CityBus> cityBuses = cityBusRepository.findByBusStop(departureStop.getStopName());
-        cityBuses.forEach(cityBus -> updateArrivalTimes(cityBus, busArrivalTimesMap));
-    }
-
-    private void updateArrivalTimes(CityBus cityBus, Map<String, List<BusArrivalTimeMessage>> busArrivalTimesMap) {
-        String busName = cityBus.getBusName();
-        Set<LocalTime> arrivalTimes = busArrivalTimesMap.getOrDefault(busName, Collections.emptyList())
-                .stream()
-                .map(BusArrivalTimeMessage::getArrivalTime)
-                .collect(Collectors.toSet());
-        cityBus.updateArrivalTimes(arrivalTimes);
-
-        try {
-            cityBusRepository.save(cityBus);
-        } catch (DataIntegrityViolationException e) {
-            log.warn("버스 도착 시간 중복 오류 - message: {}", e.getMessage());
+    public void updateArrivalTimes(String stopId, List<TagoArrival> arrivals, LocalDateTime collectedAt) {
+        Map<String, Set<LocalTime>> arrivalTimes = arrivals.stream()
+                .collect(Collectors.groupingBy(TagoArrival::routeId, Collectors.mapping(
+                        arrival -> collectedAt.plusSeconds(arrival.remainingSeconds())
+                                .toLocalTime()
+                                .truncatedTo(ChronoUnit.SECONDS),
+                        Collectors.toSet())));
+        for (CityBus cityBus : cityBusRepository.findByTagoStopId(stopId)) {
+            if (!Boolean.TRUE.equals(cityBus.getIsRealtime())) {
+                continue;
+            }
+            cityBus.updateArrivalTimes(arrivalTimes.getOrDefault(cityBus.getTagoRouteId(), Set.of()), collectedAt);
         }
     }
 
-    @Scheduled(cron = "0 0 0 * * *")
+    @Transactional
+    public void updateTimetable(String cityBusId, List<LocalTime> departureTimes) {
+        cityBusRepository.findById(cityBusId)
+                .ifPresent(cityBus -> cityBus.updateTimetable(departureTimes));
+    }
+
+    @Scheduled(cron = "0 0 0 * * *", zone = CityBusSchedulerConfiguration.ZONE, scheduler = CityBusSchedulerConfiguration.SCHEDULER)
+    @Transactional
     public void clearRealTimeBusArrivalTime() {
         cityBusRepository.findByIsRealtime(true)
-                .forEach(cityBus -> {
-                    cityBus.clearArrivalTime();
-                    cityBusRepository.save(cityBus);
-                });
+                .forEach(CityBus::clearArrivalTime);
     }
 }

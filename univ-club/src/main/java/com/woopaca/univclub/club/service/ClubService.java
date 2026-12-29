@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
-@Transactional("univClubTransactionManager")
+@Transactional
 public class ClubService {
 
     private final ClubRepository clubRepository;

@@ -18,7 +18,7 @@ class AnnouncementWeekdayTest {
     void findMismatches() {
         assertThat(AnnouncementWeekday.findMismatches(
                 "신청기한: 2026. 1. 4.(월)까지\n발표: 26.12.24.(수), 면접: 12월 29일(월요일)", POSTED_DATE))
-                .containsExactly("'2026. 1. 4.(월)'(2026-01-04은 실제로 일요일)",
+                .containsExactly("'2026. 1. 4.(월)'(2026-01-04은 실제로 일요일, 2027-01-04이면 요일이 맞음)",
                         "'26.12.24.(수)'(2026-12-24은 실제로 목요일)",
                         "'12월 29일(월요일)'(2026-12-29은 실제로 화요일)");
     }

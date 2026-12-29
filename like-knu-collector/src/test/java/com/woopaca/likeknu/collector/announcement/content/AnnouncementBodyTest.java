@@ -4,16 +4,22 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withResourceNotFound;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class AnnouncementBodyTest {
@@ -58,6 +64,50 @@ class AnnouncementBodyTest {
 
         assertThat(client.fetch("https://dormi.kongju.ac.kr/HOME/board/?mode=V&idx=37638&id=notice&p=1"))
                 .contains(new AnnouncementBody("* 자세한 내용은 붙임 참조", false, List.of("안내문.pdf")));
+    }
+
+    @DisplayName("본문의 이미지만 찾고, 그 홈페이지에 있는 것만 받는다")
+    @Test
+    void should_downloadImages() {
+        server.expect(requestTo("https://www.kongju.ac.kr/bbs/KNU/1/2/artclView.do"))
+                .andRespond(withSuccess("""
+                        <img src="/logo.png"><div class="view-con"><img src="/a 1.png"><img src=""><img src="/a 1.png"></div>
+                        """, HTML));
+        server.expect(requestTo("https://www.kongju.ac.kr/a%201.png"))
+                .andRespond(withSuccess(new byte[]{1}, MediaType.IMAGE_PNG));
+        server.expect(requestTo("https://library.kongju.ac.kr/pyxis-api/1/bulletins/1/sjang2"))
+                .andRespond(withSuccess("""
+                        {"data": {"content": "<p><img src='/b.png'/></p>"}}""", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo("https://homepage.kongju.ac.kr/c.png"))
+                .andRespond(withSuccess(new byte[]{2}, MediaType.IMAGE_PNG));
+        server.expect(requestTo("https://dormi.kongju.ac.kr/getImage?idx=1&seq=2"))
+                .andRespond(withStatus(HttpStatus.MOVED_PERMANENTLY)
+                        .location(URI.create("https://dormi.kongju.ac.kr/getImage/?idx=1&seq=2")));
+        server.expect(requestTo("https://dormi.kongju.ac.kr/getImage/?idx=1&seq=2"))
+                .andRespond(withSuccess(new byte[]{3}, MediaType.IMAGE_PNG));
+        server.expect(requestTo("https://dormi.kongju.ac.kr/moved"))
+                .andRespond(withStatus(HttpStatus.FOUND).location(URI.create("https://example.com/")));
+        server.expect(requestTo("https://homepage.kongju.ac.kr/maintenance.png"))
+                .andRespond(withSuccess("<html>점검 중</html>", HTML));
+
+        String url = "https://www.kongju.ac.kr/bbs/KNU/1/2/artclView.do";
+        assertThat(client.fetchImages(url)).containsExactly("/a 1.png");
+        assertThat(client.downloadImage(url, "/a 1.png")).hasValueSatisfying(
+                file -> assertThat(file).containsExactly(1));
+        assertThat(client.downloadImage(url, "https://example.com/a.png")).isEmpty();
+        assertThat(client.downloadImage(url, "data:image/png;base64,AAAA")).isEmpty();
+        assertThat(client.fetchImages("https://library.kongju.ac.kr/#/bbs/notice/sjang2")).containsExactly("/b.png");
+        assertThat(client.fetchImages("https://example.com/1")).isEmpty();
+        assertThat(client.downloadImage("https://engedu.kongju.ac.kr/1", "http://homepage.kongju.ac.kr/c.png"))
+                .hasValueSatisfying(file -> assertThat(file).containsExactly(2));
+        assertThat(client.downloadImage("https://dormi.kongju.ac.kr/1", "/getImage?idx=1&seq=2"))
+                .hasValueSatisfying(file -> assertThat(file).containsExactly(3));
+        assertThatThrownBy(() -> client.downloadImage("https://dormi.kongju.ac.kr/1", "/moved"))
+                .isInstanceOf(RestClientException.class);
+        assertThat(client.downloadImage("https://engedu.kongju.ac.kr/1", "https://rd.kongju.ac.kr/c.png")).isEmpty();
+        assertThatThrownBy(() -> client.downloadImage("https://engedu.kongju.ac.kr/1",
+                "https://homepage.kongju.ac.kr/maintenance.png")).isInstanceOf(RestClientException.class);
     }
 
     @DisplayName("도서관 공지는 API로 읽고, 이미지만 있으면 빈 본문으로 알린다")
@@ -126,5 +176,53 @@ class AnnouncementBodyTest {
 
     private String textOf(String html) {
         return parser.parsePage("<div class='view-con'>" + html + "</div>").orElseThrow().text();
+    }
+
+    @DisplayName("홈페이지와 생활관 공지에서 첨부파일의 이름과 내려받는 주소를 읽는다")
+    @Test
+    void should_findAttachments() {
+        assertThat(parser.parseAttachments("""
+                <div class="view-file"><a href="/bbs/KNU/2132/663315/download.do"> 안내문.pdf </a>
+                <a href="/bbs/KNU/2132/663315/synapView.do">미리보기</a></div>"""))
+                .containsExactly(new AnnouncementAttachment("안내문.pdf", "/bbs/KNU/2132/663315/download.do"));
+        assertThat(parser.parseAttachments("""
+                <div class="board-view-file"><dt><a href="#">첨부파일</a></dt><p class="file"><span><img src="hwp.gif">안내문.hwp
+                </span> <a href="/HOME/board/getFile/?idx=1&seq=1">내려받기</a></p></div>"""))
+                .containsExactly(new AnnouncementAttachment("안내문.hwp", "/HOME/board/getFile/?idx=1&seq=1"));
+        assertThat(client.fetchAttachments("https://library.kongju.ac.kr/#/bbs/notice/1")).isEmpty();
+        assertThat(client.fetchAttachments("https://example.com/1")).isEmpty();
+    }
+
+    @DisplayName("학교가 지웠거나 주소가 잘못된 파일은 비어 있고, 공백이 있는 주소는 내려받는다")
+    @Test
+    void should_returnEmpty_when_fileIsMissing() {
+        String page = "https://www.kongju.ac.kr/bbs/KNU/2132/1/artclView.do";
+        server.expect(requestTo("https://www.kongju.ac.kr/download/1")).andRespond(withResourceNotFound());
+        server.expect(requestTo("https://www.kongju.ac.kr/download/a%20b")).andRespond(
+                withSuccess(new byte[]{1}, MediaType.APPLICATION_OCTET_STREAM));
+
+        assertThat(client.download(page, new AnnouncementAttachment("안내문.pdf", "/download/1"))).isEmpty();
+        assertThat(client.download(page, new AnnouncementAttachment("안내문.pdf", "/download/a b"))).isPresent();
+        assertThat(client.download(page, new AnnouncementAttachment("안내문.pdf", "/download/{1}"))).isEmpty();
+    }
+
+    @DisplayName("같은 홈페이지에 있는 크지 않은 파일만 내려받는다")
+    @Test
+    void should_downloadOnlyFromSameHomepage() {
+        String page = "https://www.kongju.ac.kr/bbs/KNU/2132/1/artclView.do";
+        AnnouncementAttachment attachment = new AnnouncementAttachment("안내문.pdf", "/bbs/KNU/2132/9/download.do");
+        server.expect(requestTo("https://www.kongju.ac.kr/bbs/KNU/2132/9/download.do"))
+                .andRespond(withSuccess(new byte[]{1, 2}, MediaType.APPLICATION_OCTET_STREAM));
+        server.expect(requestTo("https://www.kongju.ac.kr/bbs/KNU/2132/9/download.do")).andRespond(withSuccess(
+                new byte[AnnouncementBodyClient.MAX_FILE_SIZE + 1], MediaType.APPLICATION_OCTET_STREAM));
+        server.expect(requestTo("https://www.kongju.ac.kr/bbs/KNU/2132/9/download.do")).andRespond(withServerError());
+
+        assertThat(client.download(page, attachment)).contains(new byte[]{1, 2});
+        assertThat(client.download(page, attachment)).isEmpty();
+        assertThatThrownBy(() -> client.download(page, attachment)).isInstanceOf(RestClientException.class);
+        for (String link : List.of("https://example.com/download", "http://www.kongju.ac.kr/download",
+                "https://business.kongju.ac.kr/download")) {
+            assertThat(client.download(page, new AnnouncementAttachment("안내문.pdf", link))).isEmpty();
+        }
     }
 }

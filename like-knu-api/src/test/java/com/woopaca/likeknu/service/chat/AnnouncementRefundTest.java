@@ -24,6 +24,23 @@ class AnnouncementRefundTest {
             수업 개시일 10일 이후 | 2027.1.5.(화) ~ | 없음
             4. 환불 신청방법""";
 
+    @DisplayName("첨부파일에서는 바로 위에서 환불을 말한 표에만 적고, 다른 안내의 신청 기간을 쓰지 않는다")
+    @Test
+    void should_describeOnlyRefundTable_when_attachment() {
+        String discount = "감면 신청기간: 1. 2. ~ 1. 3.\n1. 5. ~ 1. 6. | 50%\n1. 7. ~ 1. 8. | 30%";
+        String refund = "환불 기준\n2026. 12. 1. ~ 2026. 12. 10. | 전액\n2026. 12. 11. ~ 2026. 12. 20. | 6분의 5";
+        LocalDate posted = LocalDate.of(2026, 12, 1);
+
+        String text = AnnouncementRefund.describeAttachment(
+                discount + "\n" + refund + "\n문의처", posted, LocalDate.of(2026, 12, 15));
+
+        assertThat(text).startsWith(discount + "\n" + refund + "\n" + AnnouncementRefund.MARK).endsWith("\n문의처")
+                .contains("환불액은 '6분의 5'이다.").containsOnlyOnce(AnnouncementRefund.MARK)
+                .doesNotContain("신청 기간은 '");
+        assertThat(AnnouncementRefund.describeAttachment(discount, posted, posted)).isEqualTo(discount);
+        assertThat(AnnouncementRefund.describeAttachment(null, posted, posted)).isNull();
+    }
+
     @DisplayName("오늘 신청했을 때의 환불액을 표 바로 아래에 적는다")
     @ParameterizedTest
     @CsvSource({"2026-12-15,전액", "2026-12-26,수강료의 6분의 5", "2026-12-28,수강료의 3분의 2",

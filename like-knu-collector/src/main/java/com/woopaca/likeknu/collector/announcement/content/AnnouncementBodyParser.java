@@ -3,11 +3,13 @@ package com.woopaca.likeknu.collector.announcement.content;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 /**
@@ -40,6 +42,42 @@ public class AnnouncementBodyParser {
         }
         return Optional.of(new AnnouncementBody(HtmlText.from(body), !page.select(BODY_IMAGES).isEmpty(),
                 names(page.select(ATTACHMENTS).eachText())));
+    }
+
+    /** 내려받을 수 있는 첨부파일. 생활관은 이름과 주소가 나뉘어 있다. */
+    public List<AnnouncementAttachment> parseAttachments(String pageSource) {
+        if (pageSource == null) {
+            return List.of();
+        }
+        Document page = Jsoup.parse(pageSource);
+        Stream<AnnouncementAttachment> homepage = page.select(".view-file a[href*=download]")
+                .stream()
+                .map(link -> new AnnouncementAttachment(link.text().strip(), link.attr("href")));
+        Stream<AnnouncementAttachment> dormitory = page.select(".board-view-file .file:has(span):has(a[href*=getFile])")
+                .stream()
+                .map(file -> new AnnouncementAttachment(
+                        file.select("span").text().strip(), file.select("a[href*=getFile]").attr("href")));
+        return Stream.concat(homepage, dormitory)
+                .filter(attachment -> !attachment.name().isEmpty())
+                .distinct()
+                .toList();
+    }
+
+    /** @return 본문에 있는 이미지 주소. 화면에 적힌 그대로라 상대 주소일 수 있다. */
+    public List<String> parseImages(String pageSource) {
+        return pageSource == null ? List.of() : links(Jsoup.parse(pageSource).select(BODY_IMAGES));
+    }
+
+    public List<String> parseLibraryImages(JsonNode response) {
+        return links(Jsoup.parseBodyFragment(response.path("data").path("content").asString("")).select("img"));
+    }
+
+    private static List<String> links(Elements images) {
+        return images.eachAttr("src")
+                .stream()
+                .filter(link -> !link.isBlank())
+                .distinct()
+                .toList();
     }
 
     /**

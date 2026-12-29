@@ -1,0 +1,24 @@
+# 서버의 /etc/systemd/system/like-knu.service에 둔다.
+[Unit]
+Description=like-knu API
+After=network-online.target docker.service
+Wants=network-online.target
+# 이 파일이 있으면 켜지 않는다. 운영 앱이 두 대에서 동시에 돌면 푸시가 두 번 나간다.
+ConditionPathExists=!/etc/like-knu.standby
+StartLimitIntervalSec=1800
+StartLimitBurst=5
+
+[Service]
+User=jcw1031
+WorkingDirectory=/home/jcw1031
+ExecStart=/usr/bin/java -Xmx256m -Xms192m -XX:ReservedCodeCacheSize=64m -Xss512k -Djava.security.properties=/etc/like-knu.security -Dcom.sun.security.enableAIAcaIssuers=true -Dspring.profiles.active=prod -jar /home/jcw1031/like-knu.jar
+# 로그는 앱이 logs 폴더에 직접 남긴다.
+StandardOutput=null
+StandardError=journal
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
