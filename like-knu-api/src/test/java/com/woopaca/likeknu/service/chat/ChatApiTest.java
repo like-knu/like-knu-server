@@ -241,9 +241,15 @@ class ChatApiTest {
         assertThat(messages.at("/1/sources/0/id").asString()).isEqualTo(announcement.getId());
 
         model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
-        ask(null, "학식 뭐야?");
+        String conversationId = ask(null, "학식 뭐야?").get(0).data().path("conversationId").asString();
         assertThat(model.prompts.get(0).getInstructions()).last().satisfies(question ->
                 assertThat(question.getText()).doesNotContain("학생이 보고 있는 공지"));
+
+        // 앞 대화가 있어도 짧은 질문은 보고 있는 공지에 대한 것이다.
+        model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
+        ask(conversationId, "대상은?", announcement.getId());
+        assertThat(model.prompts.get(0).getInstructions()).last().satisfies(question ->
+                assertThat(question.getText()).contains("학생이 보고 있는 공지").doesNotContain("바로 앞 질문"));
         contentRepository.deleteAll();
         announcementRepository.delete(announcement);
         assertThat(status("POST", "/messages", deviceId,

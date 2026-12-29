@@ -27,6 +27,7 @@ import com.woopaca.likeknu.service.chat.ChatTools.AnnouncementSearch;
 import com.woopaca.likeknu.service.chat.ChatTools.AttachmentDetail;
 import com.woopaca.likeknu.service.chat.ChatTools.CafeteriaMeals;
 import com.woopaca.likeknu.service.chat.ChatTools.Meals;
+import com.woopaca.likeknu.service.chat.ChatTools.ImageDetail;
 import com.woopaca.likeknu.service.chat.ChatTools.Notice;
 import com.woopaca.likeknu.service.chat.ChatTools.ScheduleItem;
 import com.woopaca.likeknu.service.chat.ChatTools.ScheduleSearch;
@@ -536,7 +537,7 @@ class ChatToolsTest {
                 detail -> assertThat(detail.notice()).contains("추측하지"));
     }
 
-    @DisplayName("본문이 짧으면 이미지를 읽고, 길거나 명단일 수 있으면 읽지 않는다")
+    @DisplayName("본문이 짧으면 이미지를 함께 읽고, 길면 따로 물을 때만 읽고, 명단일 수 있으면 읽지 않는다")
     @Test
     void should_readImages() {
         Announcement poster = saveAnnouncement("모의토익 안내", Category.STUDENT_NEWS, Campus.ALL, null, 0);
@@ -556,10 +557,18 @@ class ChatToolsTest {
         saveImageContent(poster, "가".repeat(300));
         saveImageContent(winners, "");
         assertThat(chatTools.readAnnouncement(1, context)).isInstanceOfSatisfying(AnnouncementDetail.class,
-                detail -> assertThat(detail.notice()).contains("이미지의 내용은 읽지 못했다"));
+                detail -> assertThat(detail.notice()).contains("이미지는 아직 읽지 않았다", "read_images"));
         assertThat(chatTools.readAnnouncement(2, context)).isInstanceOfSatisfying(AnnouncementDetail.class,
                 detail -> assertThat(detail.notice()).contains("추측하지"));
+        assertThat(chatTools.readImages(2, context)).isInstanceOfSatisfying(Notice.class,
+                notice -> assertThat(notice.notice()).contains("명단일 수 있어 읽지 않았다", "안내 공지를 찾아"));
+        assertThat(chatTools.readImages(9, context)).isInstanceOf(Notice.class);
         verify(imageReader, never()).read(any(), any(), any());
+
+        assertThat(chatTools.readImages(1, context)).isInstanceOfSatisfying(ImageDetail.class, detail -> {
+            assertThat(detail.imageContent()).isEqualTo("응시료 | 7,000원");
+            assertThat(detail.notice()).contains("이미지에서 읽은", "읽지 못한 이미지가 1개");
+        });
     }
 
     @DisplayName("이미지를 이미 오래 기다렸으면 다음 공지에는 남은 시간만 쓴다")
