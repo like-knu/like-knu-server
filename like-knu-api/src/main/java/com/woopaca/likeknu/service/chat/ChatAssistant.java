@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.service.chat;
 
+import com.woopaca.likeknu.service.chat.ChatTurn.AskedAnnouncement;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -29,6 +30,11 @@ public class ChatAssistant {
 
     private static final String FOLLOW_UP = " [이전 답변에 나온 공지를 더 물으면 그 공지를 다시 찾아 본문을 읽은 뒤에 답한다.]";
 
+    private static final String ASKED_ANNOUNCEMENT = " [학생이 보고 있는 공지: number %d, 제목 '%s', 게시일 %s. "
+            + "이 공지에 대한 질문이거나 무엇에 대한 것인지 밝히지 않은 질문이면, 검색하지 말고 read_announcement로 이 number의 "
+            + "본문을 읽은 뒤에 답한다. 본문과 첨부파일에 없으면 다른 공지를 찾지 말고 이 공지에는 적혀 있지 않다고 답한다. "
+            + "이 공지와 관련 없는 질문이면 이 공지를 언급하지 않고 평소처럼 답한다.]";
+
     private final ChatClient chatClient;
 
     public ChatAssistant(ChatClient chatClient) {
@@ -54,9 +60,15 @@ public class ChatAssistant {
     /** 매번 바뀌는 값을 시스템 프롬프트에 넣으면 캐시를 쓸 수 없어 질문 앞에 붙인다. */
     private String withContext(ChatTurn turn) {
         LocalDateTime now = LocalDateTime.now();
-        return "[현재: %s %s, 학생 캠퍼스: %s, 요일표: %s]%s%n%s".formatted(ChatTools.formatDate(now.toLocalDate()),
+        return "[현재: %s %s, 학생 캠퍼스: %s, 요일표: %s]%s%s%n%s".formatted(ChatTools.formatDate(now.toLocalDate()),
                 now.format(TIME_FORMAT), turn.campus().getName(), listWeekdays(now.toLocalDate()),
-                turn.history().isEmpty() ? "" : FOLLOW_UP, turn.question());
+                turn.history().isEmpty() ? "" : FOLLOW_UP, describeAsked(turn.announcement()),
+                turn.question());
+    }
+
+    private static String describeAsked(AskedAnnouncement announcement) {
+        return announcement == null ? "" : ASKED_ANNOUNCEMENT.formatted(ChatToolSession.ASKED_NUMBER,
+                announcement.title(), ChatTools.formatDate(announcement.date()));
     }
 
     /**

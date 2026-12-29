@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -14,6 +15,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withResourceNotFound;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class AnnouncementBodyTest {
@@ -126,5 +129,53 @@ class AnnouncementBodyTest {
 
     private String textOf(String html) {
         return parser.parsePage("<div class='view-con'>" + html + "</div>").orElseThrow().text();
+    }
+
+    @DisplayName("홈페이지와 생활관 공지에서 첨부파일의 이름과 내려받는 주소를 읽는다")
+    @Test
+    void should_findAttachments() {
+        assertThat(parser.parseAttachments("""
+                <div class="view-file"><a href="/bbs/KNU/2132/663315/download.do"> 안내문.pdf </a>
+                <a href="/bbs/KNU/2132/663315/synapView.do">미리보기</a></div>"""))
+                .containsExactly(new AnnouncementAttachment("안내문.pdf", "/bbs/KNU/2132/663315/download.do"));
+        assertThat(parser.parseAttachments("""
+                <div class="board-view-file"><dt><a href="#">첨부파일</a></dt><p class="file"><span><img src="hwp.gif">안내문.hwp
+                </span> <a href="/HOME/board/getFile/?idx=1&seq=1">내려받기</a></p></div>"""))
+                .containsExactly(new AnnouncementAttachment("안내문.hwp", "/HOME/board/getFile/?idx=1&seq=1"));
+        assertThat(client.fetchAttachments("https://library.kongju.ac.kr/#/bbs/notice/1")).isEmpty();
+        assertThat(client.fetchAttachments("https://example.com/1")).isEmpty();
+    }
+
+    @DisplayName("학교가 지웠거나 주소가 잘못된 파일은 비어 있고, 공백이 있는 주소는 내려받는다")
+    @Test
+    void should_returnEmpty_when_fileIsMissing() {
+        String page = "https://www.kongju.ac.kr/bbs/KNU/2132/1/artclView.do";
+        server.expect(requestTo("https://www.kongju.ac.kr/download/1")).andRespond(withResourceNotFound());
+        server.expect(requestTo("https://www.kongju.ac.kr/download/a%20b")).andRespond(
+                withSuccess(new byte[]{1}, MediaType.APPLICATION_OCTET_STREAM));
+
+        assertThat(client.download(page, new AnnouncementAttachment("안내문.pdf", "/download/1"))).isEmpty();
+        assertThat(client.download(page, new AnnouncementAttachment("안내문.pdf", "/download/a b"))).isPresent();
+        assertThat(client.download(page, new AnnouncementAttachment("안내문.pdf", "/download/{1}"))).isEmpty();
+    }
+
+    @DisplayName("같은 홈페이지에 있는 크지 않은 파일만 내려받는다")
+    @Test
+    void should_downloadOnlyFromSameHomepage() {
+        String page = "https://www.kongju.ac.kr/bbs/KNU/2132/1/artclView.do";
+        AnnouncementAttachment attachment = new AnnouncementAttachment("안내문.pdf", "/bbs/KNU/2132/9/download.do");
+        server.expect(requestTo("https://www.kongju.ac.kr/bbs/KNU/2132/9/download.do"))
+                .andRespond(withSuccess(new byte[]{1, 2}, MediaType.APPLICATION_OCTET_STREAM));
+        server.expect(requestTo("https://www.kongju.ac.kr/bbs/KNU/2132/9/download.do")).andRespond(withSuccess(
+                new byte[AnnouncementBodyClient.MAX_FILE_SIZE + 1], MediaType.APPLICATION_OCTET_STREAM));
+        server.expect(requestTo("https://www.kongju.ac.kr/bbs/KNU/2132/9/download.do")).andRespond(withServerError());
+
+        assertThat(client.download(page, attachment)).contains(new byte[]{1, 2});
+        assertThat(client.download(page, attachment)).isEmpty();
+        assertThatThrownBy(() -> client.download(page, attachment)).isInstanceOf(RestClientException.class);
+        for (String link : List.of("https://example.com/download", "http://www.kongju.ac.kr/download",
+                "https://business.kongju.ac.kr/download")) {
+            assertThat(client.download(page, new AnnouncementAttachment("안내문.pdf", link))).isEmpty();
+        }
     }
 }

@@ -16,12 +16,15 @@ import java.util.function.Consumer;
 class ChatToolSession {
 
     private static final String KEY = "chatToolSession";
+    static final int ASKED_NUMBER = 1;
 
     private final Campus campus;
     private final Long departmentId;
     private final String question;
     private final ChatAnswer answer;
     private final List<String> announcementIds = new ArrayList<>();
+    /** 학생이 보면서 묻는 공지. 없으면 null */
+    private String askedAnnouncementId;
 
     /**
      * @param departmentId 학생이 고른 학과. 고르지 않았으면 null
@@ -83,6 +86,16 @@ class ChatToolSession {
     /** 학교가 지운 공지는 출처로 쓰지 않는다. */
     void excludeDeleted(String announcementId) {
         answer.excludeDeleted(announcementId);
+    }
+
+    /** 학생이 보면서 묻는 공지를 검색하지 않고 읽을 수 있게 한다. 첫 번호인 {@link #ASKED_NUMBER}를 받도록 AI를 부르기 전에 정한다. */
+    synchronized void askAbout(String announcementId) {
+        askedAnnouncementId = announcementId;
+        numberOf(announcementId);
+    }
+
+    synchronized boolean isAsked(String announcementId) {
+        return announcementId.equals(askedAnnouncementId);
     }
 
     /**

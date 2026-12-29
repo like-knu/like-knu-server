@@ -65,6 +65,8 @@ class AnnouncementFinder {
             Map.entry("생활관", List.of("생활관", "기숙사")),
             Map.entry("입사", List.of("입사", "입실")),
             Map.entry("퇴사", List.of("퇴사", "퇴실")),
+            Map.entry("재학생", List.of("재학생", "재적생")),
+            Map.entry("재적생", List.of("재적생", "재학생")),
             Map.entry("알바", List.of("알바", "아르바이트", "근로")),
             Map.entry("아르바이트", List.of("아르바이트", "알바", "근로")),
             Map.entry("공모전", List.of("공모전", "경진대회")),

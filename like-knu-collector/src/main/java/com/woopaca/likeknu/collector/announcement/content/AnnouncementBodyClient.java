@@ -3,6 +3,7 @@ package com.woopaca.likeknu.collector.announcement.content;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
@@ -10,6 +11,7 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,6 +26,9 @@ public class AnnouncementBodyClient {
     private static final String LIBRARY_HOST = "library.kongju.ac.kr";
     private static final Pattern LIBRARY_ARTICLE = Pattern.compile("/bbs/[\\w-]+/(\\w+)$");
     private static final Pattern HOMEPAGE_ARTICLE = Pattern.compile("/bbs/[\\w-]+/\\d+/\\d+/artclView\\.do");
+
+    /** 서버 메모리가 작아 큰 파일은 읽지 않는다. 공지에 붙은 문서는 대부분 1MB가 안 된다. */
+    static final int MAX_FILE_SIZE = 10 * 1024 * 1024;
 
     private final RestClient restClient;
     private final AnnouncementBodyParser parser;
@@ -40,18 +45,65 @@ public class AnnouncementBodyClient {
      */
     public Optional<AnnouncementBody> fetch(String announcementUrl) {
         URI url = URI.create(announcementUrl);
-        String host = url.getHost();
-        if (host == null || !host.endsWith(SCHOOL_DOMAIN) || !"https".equals(url.getScheme())) {
+        if (!isSchool(url)) {
             return Optional.empty();
         }
-        if (host.equals(LIBRARY_HOST)) {
+        if (url.getHost().equals(LIBRARY_HOST)) {
             return fetchLibraryArticle(url);
         }
-        String page = restClient.get()
+        return parser.parsePage(fetchPage(url));
+    }
+
+    /** @return 내려받을 수 있는 첨부파일. 도서관은 이용교육 신청서 정도만 올라와 읽지 않는다. */
+    public List<AnnouncementAttachment> fetchAttachments(String announcementUrl) {
+        URI url = URI.create(announcementUrl);
+        if (!isSchool(url) || url.getHost().equals(LIBRARY_HOST)) {
+            return List.of();
+        }
+        return parser.parseAttachments(fetchPage(url));
+    }
+
+    /**
+     * 공지 화면에 적힌 주소라도 그 공지가 있는 홈페이지가 아니면 연결하지 않는다.
+     *
+     * @return 파일 내용. 너무 크거나, 다른 곳에 있거나, 주소가 잘못됐거나, 학교가 지운 파일이면 비어 있다.
+     * @throws RestClientException 연결하지 못했거나 잠시 뒤에 다시 받을 수 있는 오류일 때
+     */
+    public Optional<byte[]> download(String announcementUrl, AnnouncementAttachment attachment) {
+        URI page = URI.create(announcementUrl);
+        URI file;
+        try {
+            file = page.resolve(attachment.link().strip().replace(" ", "%20"));
+        } catch (IllegalArgumentException exception) {
+            return Optional.empty();
+        }
+        if (!isSchool(file) || !file.getHost().equals(page.getHost())) {
+            return Optional.empty();
+        }
+        return restClient.get()
+                .uri(file)
+                .exchange((request, response) -> {
+                    int status = response.getStatusCode().value();
+                    if (status == 404 || status == 410) {
+                        return Optional.empty();
+                    }
+                    if (status != 200) {
+                        throw new RestClientException("첨부파일 응답 오류. status: " + response.getStatusCode());
+                    }
+                    byte[] content = response.getBody().readNBytes(MAX_FILE_SIZE + 1);
+                    return content.length > MAX_FILE_SIZE ? Optional.empty() : Optional.of(content);
+                });
+    }
+
+    private static boolean isSchool(URI url) {
+        return url.getHost() != null && url.getHost().endsWith(SCHOOL_DOMAIN) && "https".equals(url.getScheme());
+    }
+
+    private String fetchPage(URI url) {
+        return restClient.get()
                 .uri(toArticleUrl(url))
                 .retrieve()
                 .body(String.class);
-        return parser.parsePage(page);
     }
 
     /** 도서관 화면은 본문을 나중에 불러오므로 화면이 쓰는 API를 부른다. */

@@ -8,6 +8,7 @@ import com.woopaca.likeknu.MealType;
 import com.woopaca.likeknu.Tag;
 import com.woopaca.likeknu.entity.AcademicCalendar;
 import com.woopaca.likeknu.entity.Announcement;
+import com.woopaca.likeknu.entity.AnnouncementAttachmentContent;
 import com.woopaca.likeknu.entity.AnnouncementContent;
 import com.woopaca.likeknu.entity.Cafeteria;
 import com.woopaca.likeknu.entity.Department;
@@ -22,6 +23,7 @@ import com.woopaca.likeknu.service.chat.ChatSource.Type;
 import com.woopaca.likeknu.service.chat.ChatTools.AnnouncementDetail;
 import com.woopaca.likeknu.service.chat.ChatTools.AnnouncementItem;
 import com.woopaca.likeknu.service.chat.ChatTools.AnnouncementSearch;
+import com.woopaca.likeknu.service.chat.ChatTools.AttachmentDetail;
 import com.woopaca.likeknu.service.chat.ChatTools.CafeteriaMeals;
 import com.woopaca.likeknu.service.chat.ChatTools.Meals;
 import com.woopaca.likeknu.service.chat.ChatTools.Notice;
@@ -68,13 +70,15 @@ class ChatToolsTest {
     private ShuttleRepository shuttleRepository;
     @MockitoBean
     private AnnouncementContentReader contentReader;
+    @MockitoBean
+    private AnnouncementAttachmentReader attachmentReader;
     @Autowired
     private ChatTools chatTools;
     @Autowired
     private TestEntityManager entityManager;
 
     private final LocalDate today = LocalDate.now();
-    private final ChatAnswer answer = new ChatAnswer(new ChatTurn("대화", 1L, Campus.CHEONAN, null, "질문", List.of()),
+    private final ChatAnswer answer = new ChatAnswer(new ChatTurn("대화", 1L, Campus.CHEONAN, null, "질문", null, List.of()),
             new ChatUsageMeter(ChatPrice.CLAUDE_HAIKU_5_5));
     private final ToolContext context = new ToolContext(
             new ChatToolSession(Campus.CHEONAN, null, "질문", answer).toContext());
@@ -299,6 +303,20 @@ class ChatToolsTest {
                 .containsExactly("2027학년도 교직과정 이수예정자 선발(컴퓨터공학과)");
     }
 
+    @DisplayName("재학생으로 물어도 제목에 재적생으로 적힌 최신 공지를 먼저 찾는다")
+    @Test
+    void should_findEnrolledStudentAnnouncements() {
+        saveAnnouncement("2025학년도 천안캠퍼스 학생생활관 재학생 입실신청 안내", Category.DORMITORY, Campus.ALL, null, 700);
+        saveAnnouncement("2027학년도 천안캠퍼스 학생생활관 재적생 입실신청 안내문", Category.DORMITORY, Campus.ALL, null, 20);
+        saveAnnouncement("2027학년도 천안캠퍼스 학생생활관 신입생 입실신청 안내문", Category.DORMITORY, Campus.ALL, null, 10);
+
+        for (String keyword : List.of("재학생 기숙사", "재적생 생활관 입실신청")) {
+            assertThat(titles(chatTools.searchAnnouncements(keyword, null, null, null, null, context)))
+                    .containsExactly("2027학년도 천안캠퍼스 학생생활관 재적생 입실신청 안내문",
+                            "2025학년도 천안캠퍼스 학생생활관 재학생 입실신청 안내");
+        }
+    }
+
     @DisplayName("공지를 찾지 못했다고 답하면 검색에서 나온 공지를 출처로 남기지 않는다")
     @Test
     void should_haveNoSource_when_answerMentionsNothing() {
@@ -404,6 +422,55 @@ class ChatToolsTest {
             assertThat(detail.ifNotFound()).contains("다른 공지");
         });
         assertThat(sources()).containsExactly(ChatSource.announcement(read));
+    }
+
+    @DisplayName("본문이 짧으면 첨부파일도 함께 읽고, 길면 필요할 때 읽도록 알린다")
+    @Test
+    void should_readAttachments() {
+        Announcement announcement = saveAnnouncement("입실신청 안내", Category.STUDENT_NEWS, Campus.ALL, null, 0);
+        chatTools.searchAnnouncements("입실신청", null, null, null, null, context);
+        when(attachmentReader.read(announcement)).thenReturn(Optional.of(AnnouncementAttachmentContent.builder()
+                .announcementId(announcement.getId()).title(announcement.getAnnouncementTitle())
+                .content("[첨부파일: 안내문.pdf]\n입실신청 | 1. 5.까지").unreadNames(List.of("포스터.png"))
+                .fetchedAt(LocalDateTime.now()).build()));
+
+        saveContent(announcement, "붙임 안내문 참조", List.of("안내문.pdf", "포스터.png"));
+        assertThat(chatTools.readAnnouncement(1, context)).isInstanceOfSatisfying(AnnouncementDetail.class, detail -> {
+            assertThat(detail.attachmentContent()).contains("1. 5.까지");
+            assertThat(detail.notice()).contains("읽지 못한 첨부파일: 포스터.png").doesNotContain("추측하지");
+            assertThat(detail.ifNotFound()).contains("다른 공지");
+        });
+
+        saveContent(announcement, "가".repeat(300), List.of("안내문.pdf"));
+        assertThat(chatTools.readAnnouncement(1, context)).isInstanceOfSatisfying(AnnouncementDetail.class, detail -> {
+            assertThat(detail.attachmentContent()).isNull();
+            assertThat(detail.ifNotFound()).contains("read_attachments");
+        });
+        assertThat(chatTools.readAttachments(1, context)).isInstanceOfSatisfying(AttachmentDetail.class,
+                detail -> assertThat(detail.attachmentContent()).contains("1. 5.까지"));
+        assertThat(chatTools.readAttachments(9, context)).isInstanceOf(Notice.class);
+    }
+
+    @DisplayName("첨부파일을 읽지 못하면 추측하지 않도록 알린다")
+    @Test
+    void should_explain_when_attachmentIsUnreadable() {
+        Announcement announcement = saveAnnouncement("입실신청 안내", Category.STUDENT_NEWS, Campus.ALL, null, 0);
+        chatTools.searchAnnouncements("입실신청", null, null, null, null, context);
+        saveContent(announcement, "", List.of("안내문.pdf"));
+
+        when(attachmentReader.read(announcement)).thenReturn(Optional.empty());
+        assertThat(chatTools.readAnnouncement(1, context)).isInstanceOfSatisfying(AnnouncementDetail.class,
+                detail -> assertThat(detail.notice()).contains("추측하지"));
+
+        saveContent(announcement, "", List.of("합격자 명단.pdf"));
+        assertThat(chatTools.readAnnouncement(1, context)).isInstanceOfSatisfying(AnnouncementDetail.class,
+                detail -> assertThat(detail.notice()).contains("추측하지"));
+    }
+
+    private void saveContent(Announcement announcement, String content, List<String> attachments) {
+        when(contentReader.read(announcement)).thenReturn(Optional.of(AnnouncementContent.builder()
+                .announcementId(announcement.getId()).title(announcement.getAnnouncementTitle()).content(content)
+                .attachments(attachments).fetchedAt(LocalDateTime.now()).build()));
     }
 
     @DisplayName("본문이 이미지뿐이거나 읽지 못하면 추측하지 않도록 알린다")

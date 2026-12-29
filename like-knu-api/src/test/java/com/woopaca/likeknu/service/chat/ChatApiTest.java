@@ -216,6 +216,40 @@ class ChatApiTest {
         announcementRepository.delete(announcement);
     }
 
+    @DisplayName("보고 있는 공지를 물으면 검색하지 않고 그 공지를 읽을 수 있다. 없는 공지면 질문을 받지 않는다")
+    @Test
+    void should_answerAboutAskedAnnouncement() throws Exception {
+        Announcement announcement = announcementRepository.save(Announcement.builder()
+                .announcementTitle("성적 100% 장학생 모집").announcementUrl("https://www.kongju.ac.kr/2")
+                .announcementDate(LocalDate.now()).campus(Campus.ALL).category(Category.STUDENT_NEWS)
+                .tag(Tag.ETC).build());
+        when(bodyClient.fetch(announcement.getAnnouncementUrl())).thenReturn(Optional.of(
+                new AnnouncementBody("신청기간: 12. 28.까지", false, List.of())));
+        model.answerWith(call -> call == 0 ? toolCalls(call, 1, "read_announcement", "{\"number\": 1}")
+                : Flux.just(text("12월 28일까지예요."), end("end_turn")));
+
+        List<Event> events = ask(null, "언제까지야?", announcement.getId());
+
+        assertThat(events).extracting(Event::name).endsWith("done");
+        assertThat(model.prompts.get(0).getInstructions()).last().satisfies(question -> assertThat(question.getText())
+                .contains("number 1, 제목 '성적 100% 장학생 모집'").doesNotContain(announcement.getId())
+                .endsWith("언제까지야?"));
+        assertThat(toolResults(model.prompts.get(1))).singleElement().asString()
+                .contains("신청기간: 12. 28.까지", "이 공지에는 적혀 있지 않다고 답하고");
+        JsonNode messages = getConversation(events.get(0)).path("messages");
+        assertThat(messages.at("/0/content").asString()).isEqualTo("언제까지야?");
+        assertThat(messages.at("/1/sources/0/id").asString()).isEqualTo(announcement.getId());
+
+        model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
+        ask(null, "학식 뭐야?");
+        assertThat(model.prompts.get(0).getInstructions()).last().satisfies(question ->
+                assertThat(question.getText()).doesNotContain("학생이 보고 있는 공지"));
+        contentRepository.deleteAll();
+        announcementRepository.delete(announcement);
+        assertThat(status("POST", "/messages", deviceId,
+                "{\"content\": \"질문\", \"announcementId\": \"" + announcement.getId() + "\"}")).isEqualTo(400);
+    }
+
     @DisplayName("이어서 질문하면 이전 대화를 함께 보내고, 답하지 못한 질문은 뺀다")
     @Test
     void should_sendHistory() throws Exception {
@@ -317,7 +351,7 @@ class ChatApiTest {
     @DisplayName("서버가 꺼져 진행 중으로만 남은 답변을 중지하면 바로 다시 질문할 수 있다")
     @Test
     void should_askAgain_when_interruptedAnswerIsStopped() throws Exception {
-        Long messageId = conversationService.begin(deviceId, null, "질문").messageId();
+        Long messageId = conversationService.begin(deviceId, null, "질문", null).messageId();
         model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
         assertThat(status("POST", "/messages", deviceId, "{\"content\": \"다음 질문\"}")).isEqualTo(400);
 
@@ -665,8 +699,12 @@ class ChatApiTest {
     }
 
     private List<Event> ask(String conversationId, String content) throws Exception {
+        return ask(conversationId, content, null);
+    }
+
+    private List<Event> ask(String conversationId, String content, String announcementId) throws Exception {
         List<Event> events = new ArrayList<>();
-        try (InputStream body = open(conversationId, content)) {
+        try (InputStream body = open(conversationId, content, announcementId)) {
             BufferedReader reader = reader(body);
             for (Event event = readEvent(reader); event != null; event = readEvent(reader)) {
                 events.add(event);
@@ -680,8 +718,13 @@ class ChatApiTest {
     }
 
     private InputStream open(String conversationId, String content) throws Exception {
+        return open(conversationId, content, null);
+    }
+
+    private InputStream open(String conversationId, String content, String announcementId) throws Exception {
         String json = objectMapper.createObjectNode()
-                .put("conversationId", conversationId).put("content", content).toString();
+                .put("conversationId", conversationId).put("content", content)
+                .put("announcementId", announcementId).toString();
         HttpResponse<InputStream> response = http.send(
                 request("POST", "/messages", deviceId, json), BodyHandlers.ofInputStream());
         assertThat(response.statusCode()).isEqualTo(200);

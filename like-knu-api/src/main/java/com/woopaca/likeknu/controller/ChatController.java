@@ -48,7 +48,8 @@ public class ChatController {
             HttpServletRequest httpRequest
     ) {
         Flux<ServerSentEvent<ChatEvent>> events = chatService
-                .ask(deviceId, ClientAddress.of(httpRequest), request.conversationId(), request.content())
+                .ask(deviceId, ClientAddress.of(httpRequest), request.conversationId(), request.content(),
+                        request.announcementId())
                 .map(event -> ServerSentEvent.<ChatEvent>builder(event).event(event.name()).build());
         Flux<ServerSentEvent<ChatEvent>> heartbeats = Flux.interval(HEARTBEAT_INTERVAL)
                 .onBackpressureDrop()
