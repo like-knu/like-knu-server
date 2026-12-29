@@ -266,6 +266,7 @@ class ChatApiTest {
         assertThat(messages.subList(1, 3)).extracting(Message::getText).containsExactly("첫 질문", "첫 답변");
         assertThat(messages.get(3).getText()).contains("천안캠", LocalDate.now().toString()).endsWith("다음 질문");
         assertThat(messages).extracting(Message::getText).noneMatch(text -> text.contains(deviceId));
+        assertThat(messages).last().satisfies(question -> assertThat(question.getText()).contains("[바로 앞 질문: '첫 질문'."));
     }
 
     @DisplayName("도구를 5번 쓰면 다음 응답은 도구 없이 답하게 하고, 그래도 요청하면 오류로 끝낸다")
