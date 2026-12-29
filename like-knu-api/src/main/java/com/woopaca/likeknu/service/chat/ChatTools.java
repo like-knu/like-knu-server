@@ -10,6 +10,7 @@ import com.woopaca.likeknu.controller.dto.schedule.ScheduleSearchResponse;
 import com.woopaca.likeknu.entity.Announcement;
 import com.woopaca.likeknu.entity.AnnouncementAttachmentContent;
 import com.woopaca.likeknu.entity.AnnouncementContent;
+import com.woopaca.likeknu.entity.AnnouncementImageContent;
 import com.woopaca.likeknu.entity.Cafeteria;
 import com.woopaca.likeknu.entity.Department;
 import com.woopaca.likeknu.entity.Shuttle;
@@ -34,6 +35,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.DateTimeException;
 import java.time.DayOfWeek;
@@ -56,6 +59,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
@@ -82,7 +86,7 @@ public class ChatTools {
             + "이 공지의 첨부파일을 읽은 뒤에 답한다.";
     private static final String REFUND_NOTICE = "'" + AnnouncementRefund.MARK
             + "'은 앱이 붙인 설명이다. 그대로 옮겨 적지 말고 내용에 맞게 답한다.";
-    /** 본문이 이보다 짧으면 대부분 자세한 내용이 첨부파일에 있어 함께 읽는다. */
+    /** 본문이 이보다 짧으면 대부분 자세한 내용이 첨부파일이나 이미지에 있어 함께 읽는다. */
     private static final int SHORT_CONTENT = 200;
     /** 접수 기간이 긴 공모전도 대부분 들어오는 기간 */
     private static final int ONGOING_DAYS = 90;
@@ -129,6 +133,7 @@ public class ChatTools {
     private final AnnouncementFinder announcementFinder;
     private final AnnouncementContentReader contentReader;
     private final AnnouncementAttachmentReader attachmentReader;
+    private final AnnouncementImageReader imageReader;
     private final ShuttleOperationFinder shuttleOperationFinder;
     private final AnnouncementRepository announcementRepository;
     private final DepartmentRepository departmentRepository;
@@ -137,7 +142,7 @@ public class ChatTools {
     public ChatTools(CafeteriaRepository cafeteriaRepository, ShuttleRepository shuttleRepository,
                      MenuService menuService, ScheduleService scheduleService,
                      AnnouncementFinder announcementFinder, AnnouncementContentReader contentReader,
-                     AnnouncementAttachmentReader attachmentReader,
+                     AnnouncementAttachmentReader attachmentReader, AnnouncementImageReader imageReader,
                      ShuttleOperationFinder shuttleOperationFinder,
                      AnnouncementRepository announcementRepository,
                      DepartmentRepository departmentRepository,
@@ -149,6 +154,7 @@ public class ChatTools {
         this.announcementFinder = announcementFinder;
         this.contentReader = contentReader;
         this.attachmentReader = attachmentReader;
+        this.imageReader = imageReader;
         this.shuttleOperationFinder = shuttleOperationFinder;
         this.announcementRepository = announcementRepository;
         this.departmentRepository = departmentRepository;
@@ -616,6 +622,7 @@ public class ChatTools {
         if (AnnouncementContentReader.isOutdated(content, announcement)) {
             notices.add(describeOutdated(content));
         }
+        CompletableFuture<Optional<AnnouncementImageContent>> images = readImages(announcement, content, session);
         String attachmentText = null;
         if (isRead) {
             session.showStatus("첨부파일을 읽고 있어요");
@@ -627,18 +634,24 @@ public class ChatTools {
         } else if (hasText && !attachments.isEmpty()) {
             notices.add("첨부파일의 내용은 읽지 못했다. 물어본 내용이 본문에 없으면 원문을 확인하라고 안내한다.");
         }
-        if (!hasText && attachmentText == null) {
+        AnnouncementImageContent image = images.join().orElse(null);
+        String imageText = image == null || image.getContent().isEmpty() ? null : image.getContent();
+        if (!hasText && attachmentText == null && imageText == null) {
             notices.add("본문이 이미지나 첨부파일로만 되어 있어 읽을 수 없다. 내용을 추측하지 말고 원문을 확인하라고 안내한다.");
         } else if (content.isHasImage()) {
-            notices.add("이미지의 내용은 읽지 못했다. 물어본 내용이 없으면 원문을 확인하라고 안내한다.");
+            notices.addAll(describeImage(image));
         }
-        notices.addAll(describeMismatches(
-                attachmentText == null ? content.getContent() : content.getContent() + "\n" + attachmentText, announcement));
+        notices.addAll(describeMismatches(Stream.of(content.getContent(), attachmentText, imageText)
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining("\n")), announcement));
         String described = AnnouncementRefund.describe(content.getContent(), announcement.getAnnouncementDate(),
                 LocalDate.now());
         String describedAttachment = AnnouncementRefund.describeAttachment(
                 attachmentText, announcement.getAnnouncementDate(), LocalDate.now());
-        if (!Objects.equals(described, content.getContent()) || !Objects.equals(describedAttachment, attachmentText)) {
+        String describedImage = AnnouncementRefund.describeAttachment(
+                imageText, announcement.getAnnouncementDate(), LocalDate.now());
+        if (!Objects.equals(described, content.getContent()) || !Objects.equals(describedAttachment, attachmentText)
+                || !Objects.equals(describedImage, imageText)) {
             notices.add(REFUND_NOTICE);
         }
         String text = addPercents(described);
@@ -648,7 +661,53 @@ public class ChatTools {
         return new AnnouncementDetail(announcement.getAnnouncementTitle(),
                 formatDate(announcement.getAnnouncementDate()),
                 notices.isEmpty() ? null : String.join(" ", notices), text, attachments, addPercents(describedAttachment),
+                addPercents(describedImage),
                 isReadable && !isRead ? IF_NOT_FOUND_IN_BODY : ifNotFound(announcement, session));
+    }
+
+    /**
+     * 첨부파일을 기다리는 동안 함께 읽는다.
+     *
+     * @return 이미지의 글자. 본문이 길거나 당첨자 발표처럼 이름이 나열됐을 수 있는 공지면 읽지 않으므로 비어 있다.
+     */
+    private CompletableFuture<Optional<AnnouncementImageContent>> readImages(
+            Announcement announcement, AnnouncementContent content, ChatToolSession session) {
+        if (!content.isHasImage() || content.getContent().length() > SHORT_CONTENT
+                || AnnouncementAttachmentReader.isPeopleListTitle(announcement.getAnnouncementTitle())) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+        session.showStatus("이미지를 읽고 있어요");
+        return Mono.fromCallable(() -> {
+                    long startedAt = System.nanoTime();
+                    try {
+                        return imageReader.read(announcement, session.meter(), session.imageWait());
+                    } finally {
+                        session.waitedForImages(Duration.ofNanos(System.nanoTime() - startedAt));
+                    }
+                })
+                .subscribeOn(Schedulers.boundedElastic())
+                .onErrorReturn(Optional.empty())
+                .toFuture();
+    }
+
+    /** @param image 이미지를 읽지 못했으면 null */
+    private static List<String> describeImage(AnnouncementImageContent image) {
+        if (image == null || image.getContent().isEmpty() && image.getUnreadCount() > 0) {
+            return List.of("이미지의 내용은 읽지 못했다. 물어본 내용이 없으면 원문을 확인하라고 안내한다.");
+        }
+        List<String> notices = new ArrayList<>();
+        if (image.getFetchedAt().isBefore(LocalDateTime.now().minus(AnnouncementContentReader.EXPIRY))) {
+            notices.add("이미지는 " + formatDate(image.getFetchedAt().toLocalDate())
+                    + "에 읽은 내용이다. 그 뒤에 바뀌었을 수 있으니 원문을 확인하라고 안내한다.");
+        }
+        if (!image.getContent().isEmpty()) {
+            notices.add("imageContent는 공지 이미지에서 옮긴 글자라 틀린 글자가 있을 수 있다. 표는 '|'로 칸을 나눴으니 첫 행의 "
+                    + "제목과 같은 자리의 값을 읽는다. imageContent를 보고 답했으면, 이미지에서 읽은 내용이니 원문도 확인하라고 덧붙인다.");
+        }
+        if (image.getUnreadCount() > 0) {
+            notices.add("읽지 못한 이미지가 " + image.getUnreadCount() + "개 있다. 물어본 내용이 없으면 원문을 확인하라고 안내한다.");
+        }
+        return notices;
     }
 
     /** @param attachment 첨부파일을 읽지 못했으면 null */
@@ -910,7 +969,7 @@ public class ChatTools {
      * @param ifNotFound 본문 하나만 읽고 없다고 답하지 않도록 본문 바로 뒤에 두는 안내
      */
     record AnnouncementDetail(String title, String postedDate, String notice, String content, List<String> attachments,
-                              String attachmentContent, String ifNotFound) {
+                              String attachmentContent, String imageContent, String ifNotFound) {
     }
 
     record AttachmentDetail(String title, String postedDate, String notice, String attachmentContent,

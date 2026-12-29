@@ -3,6 +3,7 @@ package com.woopaca.likeknu.collector.announcement.content;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -58,6 +59,23 @@ public class AnnouncementBodyParser {
                         file.select("span").text().strip(), file.select("a[href*=getFile]").attr("href")));
         return Stream.concat(homepage, dormitory)
                 .filter(attachment -> !attachment.name().isEmpty())
+                .distinct()
+                .toList();
+    }
+
+    /** @return 본문에 있는 이미지 주소. 화면에 적힌 그대로라 상대 주소일 수 있다. */
+    public List<String> parseImages(String pageSource) {
+        return pageSource == null ? List.of() : links(Jsoup.parse(pageSource).select(BODY_IMAGES));
+    }
+
+    public List<String> parseLibraryImages(JsonNode response) {
+        return links(Jsoup.parseBodyFragment(response.path("data").path("content").asString("")).select("img"));
+    }
+
+    private static List<String> links(Elements images) {
+        return images.eachAttr("src")
+                .stream()
+                .filter(link -> !link.isBlank())
                 .distinct()
                 .toList();
     }

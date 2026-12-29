@@ -209,4 +209,19 @@ class AnnouncementAttachmentReaderTest {
         when(bodyClient.fetchAttachments(any())).thenReturn(Stream.of(names)
                 .map(name -> new AnnouncementAttachment(name, "/download/" + name.hashCode())).toList());
     }
+
+    @DisplayName("공지 제목으로 명단일 수 있는 공지를 넓게 가려내고, 안내 파일은 계속 읽는다")
+    @Test
+    void should_findPeopleListTitles() {
+        assertThat(List.of("(천안캠) 2026학년도 월간 공대도서관 12월 당첨자 및 2학기 우수 참여자 안내",
+                "2026년 캄보디아 해외봉사단 추가합격자 안내", "근로장학생 선발자 발표", "제20회 사진공모전 수상작 발표",
+                "2026학년도 차이나챌린저 프로그램 선발팀 발표", "교수-학생 협업 러닝 콘텐츠 프로그램 선정 팀 발표",
+                "도서관 이용자 만족도 조사 참여자 경품 추첨 결과 발표", "서류전형 합격자 및 면접시험 일정 공고",
+                "웰니스프로그램 신청자 명단 공지")).allMatch(AnnouncementAttachmentReader::isPeopleListTitle);
+        assertThat(List.of("2027학년도 학생생활관 신입생(수시합격자) 입실신청 안내", "2026학년도 전기 졸업대상자 안내",
+                "서류합격자 발표일정 변경안내", "2027년 중국정부초청 장학생 어학연수과정 대상자 선발 안내",
+                "2027년 지방 국립대학 전액 장학금 안내", "2027학년도 학생생활관 입실대상자 선발 일정 사전 안내"))
+                .noneMatch(AnnouncementAttachmentReader::isPeopleListTitle);
+        assertThat(AnnouncementAttachmentReader.isReadable("장학생 선정자 안내사항.hwp")).isTrue();
+    }
 }

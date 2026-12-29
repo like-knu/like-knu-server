@@ -52,6 +52,10 @@ class ChatAnswer {
         aiSubscription.update(subscription);
     }
 
+    ChatUsageMeter meter() {
+        return meter;
+    }
+
     void cancelAi() {
         aiSubscription.dispose();
     }
@@ -117,7 +121,7 @@ class ChatAnswer {
         closed = true;
         return new Result(status, content.toString().strip(),
                 status == ChatMessageStatus.FAILED ? List.of() : usedSources(),
-                finishReason == FinishReasonCategory.FILTERED, meter.total());
+                finishReason == FinishReasonCategory.FILTERED, meter.close());
     }
 
     /** 결과를 저장한 뒤에 부른다. 앱이 마지막 이벤트를 받고 바로 다시 불러와도 끝난 답변이 보인다. */
