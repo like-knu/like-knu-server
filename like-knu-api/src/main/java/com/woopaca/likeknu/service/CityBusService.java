@@ -25,7 +25,6 @@ import java.util.Optional;
 public class CityBusService {
 
     private static final int MAX_MAIN_ROUTES_SIZE = 3;
-    private static final int MAX_ARRIVAL_TIMES_SIZE = 5;
 
     private final RouteRepository routeRepository;
     private final CityBusRepository cityBusRepository;
@@ -87,7 +86,6 @@ public class CityBusService {
                         .stream()
                         .map(arrivalTime -> CityBusesArrivalTimeResponse.of(cityBus, arrivalTime, currentTime)))
                 .sorted(Comparator.comparing(CityBusesArrivalTimeResponse::arrivalAt, OperatingDay.order(LocalTime.now())))
-                .limit(MAX_ARRIVAL_TIMES_SIZE)
                 .toList();
         return CityBusesResponse.of(route, cityBusesArrivalTime);
     }
