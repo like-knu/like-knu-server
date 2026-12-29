@@ -2,12 +2,12 @@
 # Mac에서 빌드, 업로드, 배포를 한 번에 한다.
 #   deploy/release.sh           현재 코드를 빌드해 배포한다.
 #   deploy/release.sh rollback  서버를 바로 이전 jar로 되돌린다.
-# 서버는 SSH 별칭 like-knu-aws를 쓴다. 다른 서버는 LIKE_KNU_HOST로 정한다.
+# 서버는 SSH 별칭 like-knu를 쓴다. 다른 서버는 LIKE_KNU_HOST로 정한다.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-HOST="${LIKE_KNU_HOST:-like-knu-aws}"
+HOST="${LIKE_KNU_HOST:-like-knu}"
 JAR="like-knu-api/build/libs/like-knu.jar"
 SSH_OPTIONS=(-o ConnectTimeout=15 -o ServerAliveInterval=15)
 
