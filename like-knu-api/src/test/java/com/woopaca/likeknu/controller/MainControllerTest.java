@@ -71,7 +71,8 @@ class MainControllerTest {
                         status().isOk(),
                         jsonPath("$.data.body[*].announcementId").hasJsonPath(),
                         jsonPath("$.data.body[*].announcementTitle").hasJsonPath(),
-                        jsonPath("$.data.body[*].announcementUrl").hasJsonPath()
+                        jsonPath("$.data.body[*].announcementUrl").hasJsonPath(),
+                        jsonPath("$.data.body[0].announcementDate").value(announcement.getAnnouncementDate().toString())
                 );
     }
 
@@ -104,7 +105,7 @@ class MainControllerTest {
         Menu menu = MealFixture.createMenuWith(cafeteria);
 
         given(mainService.getMenuResponse(any(Campus.class)))
-                .willReturn(List.of(MainMenuResponse.of(cafeteria, menu.getMenus())));
+                .willReturn(List.of(MainMenuResponse.of(cafeteria, menu.getMealType(), menu.getMenus())));
 
         mockMvc.perform(get("/api/main/menu")
                         .queryParam("campus", Campus.SINGWAN.name()))
@@ -132,7 +133,9 @@ class MainControllerTest {
                         status().isOk(),
                         jsonPath("$.data.body[*].scheduleContents").hasJsonPath(),
                         jsonPath("$.data.body[*].scheduleDate").hasJsonPath(),
-                        jsonPath("$.data.body[*].isToday").hasJsonPath()
+                        jsonPath("$.data.body[*].isToday").hasJsonPath(),
+                        jsonPath("$.data.body[0].startDate").value(academicCalendar.getStartDate().toString()),
+                        jsonPath("$.data.body[0].endDate").value(academicCalendar.getEndDate().toString())
                 );
     }
 }

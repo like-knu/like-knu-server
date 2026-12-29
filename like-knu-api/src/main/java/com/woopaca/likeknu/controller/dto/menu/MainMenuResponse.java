@@ -7,12 +7,12 @@ import lombok.Builder;
 @Builder
 public record MainMenuResponse(String cafeteriaId, String cafeteriaName, String mealType, String menus) {
 
-    public static MainMenuResponse of(Cafeteria cafeteria, String menu) {
+    public static MainMenuResponse of(Cafeteria cafeteria, MealType mealType, String menus) {
         return MainMenuResponse.builder()
                 .cafeteriaId(cafeteria.getId())
                 .cafeteriaName(changeCafeteriaName(cafeteria.getCafeteriaName()))
-                .mealType(MealType.now().getKorean())
-                .menus(menu)
+                .mealType(mealType.getKorean())
+                .menus(menus)
                 .build();
     }
 
@@ -24,13 +24,5 @@ public record MainMenuResponse(String cafeteriaId, String cafeteriaName, String 
             return "드림";
         }
         return cafeteriaName;
-    }
-
-    public static MainMenuResponse empty(Cafeteria cafeteria) {
-        return MainMenuResponse.builder()
-                .cafeteriaId(cafeteria.getId())
-                .cafeteriaName(changeCafeteriaName(cafeteria.getCafeteriaName()))
-                .mealType(MealType.now().getKorean())
-                .build();
     }
 }
