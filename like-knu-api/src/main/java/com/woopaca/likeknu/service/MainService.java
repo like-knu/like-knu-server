@@ -26,12 +26,15 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
 public class MainService {
+
+    private static final int MAX_SCHEDULES = 4;
+    private static final int MIN_UPCOMING_SCHEDULES = 2;
 
     private final AnnouncementRepository announcementRepository;
     private final MenuRepository menuRepository;
@@ -52,38 +55,52 @@ public class MainService {
     }
 
     public List<MainMenuResponse> getMenuResponse(Campus campus) {
+        LocalDateTime now = LocalDateTime.now();
         return cafeteriaRepository.findByCampus(campus)
                 .stream()
                 .sorted(Comparator.comparing(Cafeteria::getSequence))
-                .map(cafeteria -> findNowMealTypeMenu(cafeteria)
-                        .map(menu -> MainMenuResponse.of(cafeteria, menu.getMenus()))
-                        .orElse(MainMenuResponse.empty(cafeteria)))
+                .map(cafeteria -> {
+                    MealType mealType = cafeteria.getCurrentMealType(now);
+                    return MainMenuResponse.of(cafeteria, mealType, findMenus(cafeteria, mealType, now.toLocalDate()));
+                })
                 .toList();
     }
 
     public List<MainMenuResponseV2> getMenuResponseV2(Campus campus) {
+        LocalDateTime now = LocalDateTime.now();
         return cafeteriaRepository.findByCampus(campus)
                 .stream()
                 .sorted(Comparator.comparing(Cafeteria::getSequence))
-                .map(cafeteria -> findNowMealTypeMenu(cafeteria)
-                        .map(menu -> MainMenuResponseV2.of(cafeteria, menu.getMenus()))
-                        .orElse(MainMenuResponseV2.empty(cafeteria)))
+                .map(cafeteria -> {
+                    MealType mealType = cafeteria.getCurrentMealType(now);
+                    LocalDate today = now.toLocalDate();
+                    return MainMenuResponseV2.of(cafeteria, mealType,
+                            cafeteria.getOperatingTime(mealType, today), findMenus(cafeteria, mealType, today), today);
+                })
                 .toList();
     }
 
-    private Optional<Menu> findNowMealTypeMenu(Cafeteria cafeteria) {
-        return menuRepository.findByCafeteriaAndMenuDate(cafeteria, LocalDate.now())
+    private String findMenus(Cafeteria cafeteria, MealType mealType, LocalDate date) {
+        return menuRepository.findByCafeteriaAndMenuDate(cafeteria, date)
                 .stream()
-                .filter(menu -> menu.getMealType().equals(MealType.now()))
-                .findAny();
+                .filter(menu -> menu.getMealType().equals(mealType))
+                .findAny()
+                .map(Menu::getMenus)
+                .orElse(null);
     }
 
     public List<MainScheduleResponse> getScheduleResponse() {
-        LocalDate currentDate = LocalDate.now();
-        List<AcademicCalendar> calendarList = academicCalendarRepository
-                .findBetweenDateLimit4(currentDate, currentDate.plusWeeks(4));
+        LocalDate today = LocalDate.now();
+        List<AcademicCalendar> ongoing = academicCalendarRepository
+                .findTop4ByStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByEndDateAscStartDateAsc(today, today);
+        List<AcademicCalendar> upcoming = academicCalendarRepository
+                .findTop4ByStartDateAfterOrderByStartDateAscEndDateAsc(today);
 
-        return calendarList.stream()
+        // 진행 중인 긴 일정이 많아도 다가오는 일정이 밀려나지 않게 자리를 남겨 둔다.
+        int upcomingCount = Math.min(upcoming.size(), Math.max(MIN_UPCOMING_SCHEDULES, MAX_SCHEDULES - ongoing.size()));
+        int ongoingCount = Math.min(ongoing.size(), MAX_SCHEDULES - upcomingCount);
+
+        return Stream.concat(ongoing.stream().limit(ongoingCount), upcoming.stream().limit(upcomingCount))
                 .map(MainScheduleResponse::of)
                 .collect(Collectors.toList());
     }

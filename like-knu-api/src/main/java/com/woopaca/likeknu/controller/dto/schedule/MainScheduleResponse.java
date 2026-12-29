@@ -13,6 +13,8 @@ public record MainScheduleResponse(
         String scheduleId,
         String scheduleContents,
         String scheduleDate,
+        LocalDate startDate,
+        LocalDate endDate,
         boolean isToday
 ) {
 
@@ -25,6 +27,8 @@ public record MainScheduleResponse(
                 .scheduleId(calendar.getId())
                 .scheduleContents(calendar.getContents())
                 .scheduleDate(formatDateRange(startDate, endDate))
+                .startDate(startDate)
+                .endDate(endDate)
                 .isToday(DateTimeUtils.isDateInRange(currentDate, startDate, endDate))
                 .build();
     }

@@ -21,8 +21,11 @@ public enum MealType {
     }
 
     public static MealType now() {
-        int hour = LocalDateTime.now()
-                .getHour();
+        return at(LocalDateTime.now());
+    }
+
+    public static MealType at(LocalDateTime dateTime) {
+        int hour = dateTime.getHour();
 
         return Stream.of(MealType.values())
                 .filter(mealType -> mealType.getHour() > hour)

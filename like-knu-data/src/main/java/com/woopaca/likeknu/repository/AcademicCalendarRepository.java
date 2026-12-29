@@ -13,15 +13,16 @@ import java.util.Optional;
 @Repository
 public interface AcademicCalendarRepository extends JpaRepository<AcademicCalendar, String> {
 
-    @Query("""
-            SELECT ac 
-            FROM AcademicCalendar ac 
-            WHERE (ac.startDate >= :start AND ac.startDate <= :end) 
-               OR (ac.endDate >= :start AND ac.endDate <= :end) 
-            ORDER BY ac.startDate 
-            LIMIT 4
-            """)
-    List<AcademicCalendar> findBetweenDateLimit4(@Param("start") LocalDate start, @Param("end") LocalDate end);
+    /**
+     * 진행 중인 학사일정을 먼저 끝나는 순으로 조회한다. 두 값에 같은 날짜를 넣는다.
+     */
+    List<AcademicCalendar> findTop4ByStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByEndDateAscStartDateAsc(
+            LocalDate startDate, LocalDate endDate);
+
+    /**
+     * date보다 뒤에 시작하는 학사일정을 시작일이 이른 순으로 조회한다.
+     */
+    List<AcademicCalendar> findTop4ByStartDateAfterOrderByStartDateAscEndDateAsc(LocalDate date);
 
     List<AcademicCalendar> findByStartDateBetween(LocalDate start, LocalDate end);
 
