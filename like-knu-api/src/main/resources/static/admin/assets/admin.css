@@ -177,6 +177,17 @@ button.text { padding-inline: 0; background: none; color: var(--sub); }
 .form .actions { justify-content: flex-end; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 20px; }
 
+/* 시내버스 시간표 */
+.timetable-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+.timetable-row:not(:has(button)) { grid-template-columns: 96px minmax(0, 1fr); }
+.timetable-row input:not([type=checkbox]), .timetable-row textarea { min-height: 44px; margin: 0; padding: 9px 12px; font-variant-numeric: tabular-nums; }
+.timetable-row textarea { field-sizing: content; line-height: 1.5; }
+.timetable-row input[readonly] { border-color: transparent; background: none; padding-inline: 0; font-weight: 700; }
+.timetable-row .row-error { grid-column: 1 / -1; color: var(--red); font-size: 13px; }
+.timetable-row[hidden] { display: none; }
+.times { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.times del { background: var(--off-background); color: var(--off-text); }
+
 label { display: block; margin-top: 16px; font-size: 14px; font-weight: 600; }
 label small { display: block; color: var(--sub); font-size: 13px; font-weight: 400; }
 input:not([type=checkbox]), textarea {

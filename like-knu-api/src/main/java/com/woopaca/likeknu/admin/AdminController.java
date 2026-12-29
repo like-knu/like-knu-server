@@ -42,6 +42,7 @@ public class AdminController {
 
     private static final int PAGE_SIZE = 20;
 
+    private final AdminUnhandledCounter unhandledCounter;
     private final AdminReportService reportService;
     private final AdminFeedbackService feedbackService;
     private final AdminBannerService bannerService;
@@ -57,10 +58,7 @@ public class AdminController {
     @ModelAttribute
     public void addCounts(HttpServletRequest request, Model model) {
         if (request.getMethod().equals("GET")) {
-            model.addAttribute("counts", new Counts(
-                    reportService.countUnhandledLounge(), reportService.countUnhandledNicknames(),
-                    feedbackService.countUnhandledDataReports(), feedbackService.countUnhandledChatReports(),
-                    feedbackService.countUnhandledSuggestions()));
+            model.addAttribute("counts", unhandledCounter.count());
         }
     }
 

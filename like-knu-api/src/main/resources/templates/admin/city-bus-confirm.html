@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('바뀌는 내용 확인', 'shuttles', ~{::section})}">
+<body>
+<section th:with="hasChange=${!preview.changes().empty}">
+  <h2 style="margin-top: 0" th:text="${route.name()}"></h2>
+  <p class="message error" role="alert" th:if="${preview.isLargeDecrease()}">운행 횟수가 절반 넘게 줄어요. 빠진 시간이 없는지 확인해 주세요.</p>
+  <p class="empty" th:unless="${hasChange}">바뀐 내용이 없어요.</p>
+  <article class="card" th:each="change : ${preview.changes()}">
+    <strong th:text="${change.number() + '번' + (change.isNew() ? ' (새 버스)' : (change.isRemoved() ? ' (삭제)' : ''))}"></strong>
+    <p class="meta" th:text="${'하루 ' + change.beforeCount() + '회 → ' + change.afterCount() + '회'}"></p>
+    <div class="times">
+      <span class="badge on" th:each="time : ${change.added()}" th:text="${time.toString() + ' 추가'}"></span>
+      <del class="badge" th:each="time : ${change.removed()}" th:text="${time.toString()}"></del>
+    </div>
+  </article>
+  <form method="post" th:if="${isUndo}" th:action="@{/admin/city-buses/{id}/undo(id=${route.id()})}">
+    <input type="hidden" name="snapshot" th:value="${form.snapshot()}">
+    <div class="actions" style="justify-content: flex-end">
+      <a class="button" href="/admin/city-buses">취소</a>
+      <button class="primary">되돌리기</button>
+    </div>
+  </form>
+  <form method="post" th:unless="${isUndo}" th:action="@{/admin/city-buses/{id}(id=${route.id()})}">
+    <input type="hidden" name="snapshot" th:value="${form.snapshot()}">
+    <th:block th:each="row : ${form.rows()}">
+      <input type="hidden" name="numbers" th:value="${row.number()}">
+      <input type="hidden" name="times" th:value="${row.times()}">
+    </th:block>
+    <div class="actions" style="justify-content: flex-end">
+      <button name="step" value="EDIT">돌아가기</button>
+      <button class="primary" name="step" value="SAVE" th:if="${hasChange}">저장</button>
+    </div>
+  </form>
+</section>
+</body>
+</html>

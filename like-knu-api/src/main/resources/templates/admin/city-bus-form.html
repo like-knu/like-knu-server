@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page(${route.name()}, 'shuttles', ~{::section})}">
+<body>
+<section>
+  <p class="message error" role="alert" th:if="${form.hasError()}">잘못 입력한 곳이 있어요. 빨간 글씨로 표시한 줄을 확인해 주세요.</p>
+  <!--/* 뒤로 가기로 돌아왔을 때 브라우저가 입력값을 다른 버스의 줄에 채우지 않게 한다. */-->
+  <form class="card" method="post" id="timetable" autocomplete="off" th:action="@{/admin/city-buses/{id}(id=${route.id()})}">
+    <input type="hidden" name="snapshot" th:value="${form.snapshot()}">
+    <p class="meta top">시간은 띄어 써 주세요. 공식 시간표에서 복사해 붙여 넣어도 돼요.</p>
+    <p class="meta top" th:if="${!route.canChangeBuses()}">여기에 없는 버스는 매일 새벽 자동으로 갱신돼요.</p>
+    <input class="top" type="search" id="bus-search" th:if="${route.canChangeBuses()}"
+           placeholder="버스 번호 찾기" aria-label="버스 번호 찾기" autocomplete="off">
+    <div id="timetable-rows">
+      <div class="timetable-row" th:each="row, stat : ${form.rows()}">
+        <input name="numbers" aria-label="버스 번호" maxlength="20" autocomplete="off" th:value="${row.number()}"
+               th:readonly="${!route.canChangeBuses()}">
+        <textarea name="times" rows="1" autocomplete="off" th:aria-label="${row.number() + '번 출발 시간'}" th:text="${row.times()}"
+                  th:attr="aria-describedby=${row.error() == null ? null : 'error-' + stat.index}"></textarea>
+        <button type="button" class="danger" data-remove-bus th:if="${route.canChangeBuses()}"
+                th:aria-label="${row.number() + '번 삭제'}">삭제</button>
+        <p class="row-error" th:if="${row.error()}" th:id="${'error-' + stat.index}" th:text="${row.error()}"></p>
+      </div>
+    </div>
+    <template id="new-bus">
+      <div class="timetable-row">
+        <input name="numbers" aria-label="버스 번호" maxlength="20" autocomplete="off" placeholder="번호">
+        <textarea name="times" rows="1" autocomplete="off" aria-label="출발 시간" placeholder="08:30 09:00"></textarea>
+        <button type="button" class="danger" data-remove-bus>삭제</button>
+      </div>
+    </template>
+    <button type="button" id="add-bus" th:if="${route.canChangeBuses()}">버스 추가</button>
+    <div class="actions" style="justify-content: flex-end">
+      <a class="button" href="/admin/city-buses">취소</a>
+      <button class="primary" name="step" value="CHECK">바뀌는 내용 보기</button>
+    </div>
+  </form>
+  <script src="/admin/assets/city-bus.js" defer></script>
+</section>
+</body>
+</html>

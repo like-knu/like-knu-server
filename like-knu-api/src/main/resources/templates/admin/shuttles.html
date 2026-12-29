@@ -1,7 +1,11 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('셔틀버스', 'shuttles', ~{::section})}">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('버스', 'shuttles', ~{::section})}">
 <body>
 <section>
+  <div class="tabs">
+    <a href="/admin/shuttles" aria-current="true"><span>셔틀버스</span></a>
+    <a href="/admin/city-buses"><span>시내버스</span></a>
+  </div>
   <div class="heading">
     <h2>운행 기간</h2>
     <a class="button" href="/admin/shuttles/periods/new">기간 추가</a>

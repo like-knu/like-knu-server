@@ -3,15 +3,23 @@ package com.woopaca.likeknu.repository;
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.RouteType;
 import com.woopaca.likeknu.entity.Route;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface RouteRepository extends JpaRepository<Route, String> {
 
     List<Route> findByCampus(Campus campus);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Route r WHERE r.id = :id")
+    Optional<Route> findByIdForUpdate(@Param("id") String id);
 
     List<Route> findByCampusAndRouteType(Campus campus, RouteType routeType);
 
