@@ -1,9 +1,9 @@
-package com.woopaca.likeknu;
+package com.woopaca;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-@SpringBootApplication(scanBasePackages = {"com.woopaca.likeknu", "com.woopaca.univclub"})
+@SpringBootApplication
 public class LikeKnuApplication {
 
     public static void main(String[] args) {
