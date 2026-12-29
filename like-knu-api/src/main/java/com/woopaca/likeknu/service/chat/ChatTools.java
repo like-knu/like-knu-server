@@ -57,6 +57,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -106,6 +107,14 @@ public class ChatTools {
     private static final Set<String> IGNORED_SCHEDULE_WORDS = Set.of("날짜", "일정", "기간", "일자", "일시", "언제", "납부");
     /** 다른 학과를 말하면서 학생 자신의 학과를 묻는 말 */
     private static final Pattern OWN_DEPARTMENT = Pattern.compile("(우리|저희|내|제)\\s*(학과|학부|과(?![가-힣]*목|제|정))");
+    /** 생활관이 입실 신청을 따로 받는 대상 */
+    private static final Pattern DORMITORY_APPLICANT = Pattern.compile("정시|수시|편입|신입생");
+    private static final Pattern DORMITORY_WORD = Pattern.compile("기숙사|생활관|입실|입사");
+    /** 모든 대상의 입실 신청 일정을 미리 알리는 공지의 제목에 있는 말 */
+    private static final String DORMITORY_SCHEDULE = "생활관 선발 일정";
+    private static final String DORMITORY_SCHEDULE_NOTICE = "물어본 대상의 최근 생활관 공지는 없어, 모든 대상의 일정이 함께 적힌 "
+            + "'선발 일정' 공지를 결과에 넣었다. 아직 답하지 말고 이 공지의 본문과 첨부파일을 읽은 뒤, 예정된 일정이라고 밝혀 답한다. "
+            + "지난 학년도 공지의 기간으로 답하지 않는다.";
     private static final Pattern FRACTION = Pattern.compile("(\\d{1,3})\\s*분의\\s*(\\d{1,3})");
     private static final Duration PERIOD_TIME_LIMIT = Duration.ofSeconds(10);
     private static final Duration DELETED_TIME_LIMIT = Duration.ofSeconds(3);
@@ -285,15 +294,16 @@ public class ChatTools {
                         departmentRepository.findById(session.departmentId()).orElseThrow());
             }
             if (category != Category.DEPARTMENT) {
-                return search(keyword, new Scope(target, category, selected, false, since), session);
+                return withOwnDepartment(search(keyword, new Scope(target, category, selected, false, since), session),
+                        session);
             }
             if (session.departmentId() == null) {
                 session.addSource(ChatSource.of(Type.DEPARTMENT_SELECT, "학과 선택", null));
                 return new Notice("학생이 앱에서 학과를 고르지 않았다. 질문에 학과 이름이 있으면 그 이름을 departmentName에 넣어 "
                         + "다시 찾는다. 없으면 학과를 고르거나 학과 이름을 알려 달라고 안내한다.");
             }
-            return searchDepartment(keyword, departmentRepository.findById(session.departmentId()).orElseThrow(),
-                    since, session);
+            return withOwnDepartment(searchDepartment(keyword,
+                    departmentRepository.findById(session.departmentId()).orElseThrow(), since, session), session);
         };
         return run(context, "공지를 찾고 있어요", session -> searchExisting(search, isOngoing, session));
     }
@@ -388,6 +398,21 @@ public class ChatTools {
                 found.announcements(), found.deleted());
     }
 
+    /** 학생의 학과인지 모르면 본문을 읽지 않고 "이 학과 학생이라면 확인해 보세요"라고만 하거나, 어느 학과인지 되묻는다. */
+    private Object withOwnDepartment(Object result, ChatToolSession session) {
+        if (session.departmentId() == null || !(result instanceof AnnouncementSearch found)) {
+            return result;
+        }
+        Department selected = departmentRepository.findById(session.departmentId()).orElseThrow();
+        if (found.announcements().stream().noneMatch(item -> item.board().equals(selected.getName()))) {
+            return result;
+        }
+        String notice = "학생이 고른 학과는 " + selected.getName() + "다. board가 " + selected.getName() + "인 공지는 학생 본인의 학과 "
+                + "공지이므로, 질문과 관련 있으면 먼저 본문을 읽어 답한다. 학과를 되묻거나 '이 학과 학생이라면'이라고 하지 않는다.";
+        return new AnnouncementSearch(found.notice() == null ? notice : notice + " " + found.notice(),
+                found.announcements(), found.deleted());
+    }
+
     private boolean isCollected(Department department) {
         return department.isCollecting() && department.getLastCollectedAt() != null;
     }
@@ -404,6 +429,16 @@ public class ChatTools {
 
     private Object search(String keyword, Scope scope, ChatToolSession session) {
         Found found = announcementFinder.find(keyword, scope);
+        Optional<Announcement> dormitorySchedule = findDormitorySchedule(keyword, scope, found);
+        if (dormitorySchedule.isPresent()) {
+            found = new Found(Stream.concat(dormitorySchedule.stream(), found.announcements().stream())
+                    .distinct().limit(scope.limit()).toList(), found.isPartial());
+        }
+        return toSearchResult(keyword, scope, found, dormitorySchedule.isPresent(), session);
+    }
+
+    private Object toSearchResult(String keyword, Scope scope, Found found, boolean hasDormitorySchedule,
+                                  ChatToolSession session) {
         session.suggestSources(found.announcements()
                 .stream()
                 .map(ChatSource::announcement)
@@ -421,7 +456,10 @@ public class ChatTools {
             return new Notice((scope.since() == null ? "" : "최근 " + ONGOING_DAYS + "일 안에 올라온 공지 중 ")
                     + "제목에 이 단어가 들어간 공지가 없다. 더 짧거나 비슷한 단어로 한 번 더 찾아볼 수 있다.");
         }
-        return new AnnouncementSearch(describe(found),
+        String notice = Stream.of(describe(found), hasDormitorySchedule ? DORMITORY_SCHEDULE_NOTICE : null)
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining(" "));
+        return new AnnouncementSearch(notice.isEmpty() ? null : notice,
                 found.announcements()
                         .stream()
                         .map(announcement -> toAnnouncementItem(announcement, session))
@@ -434,6 +472,33 @@ public class ChatTools {
                 + String.join(", ", deleted.stream().map(Announcement::getAnnouncementTitle).distinct().toList())
                 + ". 이 공지를 물었다면 다시 찾지 말고, 삭제되어 내용을 확인할 수 없다고 먼저 답한다. "
                 + "작년 공지나 이름이 다른 기관의 공지를 물어본 공지처럼 답하지 않고, 원문을 확인하라고도 하지 않는다.";
+    }
+
+    /**
+     * 정시 합격자처럼 대상별 공지가 아직 없을 때, 모든 대상의 일정이 함께 적힌 공지를 놓치지 않게 한다.
+     * 생활관 게시판에는 다른 캠퍼스의 글로만 올라오기도 해서 게시판을 가리지 않고 찾는다.
+     */
+    private Optional<Announcement> findDormitorySchedule(String keyword, Scope scope, Found found) {
+        if (keyword == null || scope.onlyDepartment()
+                || scope.category() != Category.DORMITORY && !DORMITORY_WORD.matcher(keyword).find()) {
+            return Optional.empty();
+        }
+        LocalDate oldest = LocalDate.now().minusDays(OLD_DAYS);
+        boolean isMissing = DORMITORY_APPLICANT.matcher(keyword)
+                .results()
+                .map(MatchResult::group)
+                .anyMatch(applicant -> found.announcements().stream().noneMatch(item ->
+                        !item.getAnnouncementDate().isBefore(oldest)
+                                && item.getAnnouncementTitle().contains(applicant)));
+        if (!isMissing) {
+            return Optional.empty();
+        }
+        Found schedules = announcementFinder.find(DORMITORY_SCHEDULE,
+                new Scope(scope.campus(), null, List.of(), false, null));
+        return schedules.isPartial() ? Optional.empty() : schedules.announcements()
+                .stream()
+                .filter(item -> !item.getAnnouncementDate().isBefore(oldest))
+                .findFirst();
     }
 
     private String describe(Found found) {
@@ -491,7 +556,9 @@ public class ChatTools {
                 + "'" + AnnouncementPeriod.OTHER_DATE.strip() + "'로 시작하는 날짜만 보고 진행 중이라고 하지 않는다. "
                 + "'28일까지'처럼 월이 없으면 postedDate 뒤에 처음 오는 그 날짜로 보고, '오늘까지'는 postedDate로 본다."
                 + (items.size() < AnnouncementFinder.MAX_ONGOING_RESULTS ? ""
-                : " 최신 " + items.size() + "건만 확인했으므로 더 있을 수 있다고 덧붙인다.");
+                : " 최신 공지 " + items.size() + "건만 확인했으므로 '하나 있다'거나 '이것뿐이다'라고 단정하지 않는다. "
+                + "최근 공지 " + items.size() + "건에서 찾은 것이고 더 있을 수 있다고 답변 첫머리에 밝힌다. 주제 없이 물었으면 "
+                + "장학금, 공모전처럼 주제를 정해 물으면 더 찾을 수 있다고 안내한다.");
         return new AnnouncementSearch(
                 search.notice() == null ? notice : search.notice() + " " + notice, items, search.deleted());
     }

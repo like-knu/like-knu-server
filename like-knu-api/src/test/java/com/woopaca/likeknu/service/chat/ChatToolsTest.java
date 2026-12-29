@@ -317,6 +317,28 @@ class ChatToolsTest {
         }
     }
 
+    @DisplayName("생활관의 대상별 공지가 없으면 모든 대상의 선발 일정 공지를 함께 돌려준다")
+    @Test
+    void should_includeDormitorySchedule_when_applicantAnnouncementIsMissing() {
+        String schedule = "2027학년도 학생생활관 입실대상자별 선발 일정 사전 안내";
+        String regular = "2026학년도 학생생활관 신입생(정시) 입실신청 안내문";
+        String early = "2027학년도 학생생활관 신입생(수시합격자) 입실신청 안내문";
+        saveAnnouncement(regular, Category.DORMITORY, Campus.ALL, null, 330);
+        saveAnnouncement(early, Category.DORMITORY, Campus.ALL, null, 5);
+        assertThat(titles(chatTools.searchAnnouncements("기숙사 정시", null, null, null, null, context)))
+                .containsExactly(regular);
+        saveAnnouncement(schedule, Category.STUDENT_NEWS, Campus.ALL, null, 30);
+
+        assertThat(titles(chatTools.searchAnnouncements("기숙사 정시", null, null, null, null, context)))
+                .containsExactly(schedule, regular);
+        assertThat(titles(chatTools.searchAnnouncements("편입", Category.DORMITORY, null, null, null, context)))
+                .containsExactly(schedule);
+        assertThat(titles(chatTools.searchAnnouncements("기숙사 수시", null, null, null, null, context)))
+                .containsExactly(early);
+        assertThat(titles(chatTools.searchAnnouncements("정시", null, null, null, null, context)))
+                .containsExactly(regular);
+    }
+
     @DisplayName("공지를 찾지 못했다고 답하면 검색에서 나온 공지를 출처로 남기지 않는다")
     @Test
     void should_haveNoSource_when_answerMentionsNothing() {
@@ -368,6 +390,24 @@ class ChatToolsTest {
                 .containsExactly("교직과정 이수예정자 선발");
         assertThat(titles(chatTools.searchAnnouncements("교직", null, null, null, null, context)))
                 .containsExactly("교직이수 신청 안내");
+    }
+
+    @DisplayName("학생이 고른 학과의 공지가 나오면 학생 본인의 학과라고 알린다")
+    @Test
+    void should_tellOwnDepartment_when_itsAnnouncementIsFound() {
+        Department computer = saveDepartment("컴퓨터공학과", true, LocalDateTime.now());
+        saveAnnouncement("2027년도 2월 졸업 대상자 서류 제출", Category.DEPARTMENT, Campus.ALL, computer, 5);
+        saveAnnouncement("2026학년도 전기 졸업유예 신청 안내", Category.STUDENT_NEWS, Campus.ALL, null, 5);
+        ToolContext asked = new ToolContext(new ChatToolSession(Campus.CHEONAN, computer.getId(),
+                "졸업하려면 뭐 해야 돼?", answer).toContext());
+
+        for (Category category : new Category[]{null, Category.DEPARTMENT}) {
+            assertThat(chatTools.searchAnnouncements("졸업", category, null, null, null, asked))
+                    .isInstanceOfSatisfying(AnnouncementSearch.class,
+                            found -> assertThat(found.notice()).contains("학생이 고른 학과는 컴퓨터공학과다"));
+        }
+        assertThat(chatTools.searchAnnouncements("졸업유예", null, null, null, null, asked))
+                .isInstanceOfSatisfying(AnnouncementSearch.class, found -> assertThat(found.notice()).isNull());
     }
 
     @DisplayName("다른 학과를 말해도 학생이 고른 학과의 공지를 함께 찾는다")
