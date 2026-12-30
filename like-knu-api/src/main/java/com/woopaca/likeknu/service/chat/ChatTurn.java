@@ -1,6 +1,7 @@
 package com.woopaca.likeknu.service.chat;
 
 import com.woopaca.likeknu.Campus;
+import com.woopaca.likeknu.entity.Announcement;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -20,5 +21,10 @@ public record ChatTurn(String conversationId, Long messageId, Campus campus, Lon
     }
 
     public record AskedAnnouncement(String id, String title, LocalDate date) {
+
+        static AskedAnnouncement of(Announcement announcement) {
+            return new AskedAnnouncement(announcement.getId(), announcement.getAnnouncementTitle(),
+                    announcement.getAnnouncementDate());
+        }
     }
 }

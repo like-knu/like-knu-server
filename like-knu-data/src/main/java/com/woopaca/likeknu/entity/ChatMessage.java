@@ -46,7 +46,7 @@ public class ChatMessage {
     @Column(name = "content", nullable = false, columnDefinition = "TEXT")
     private String content;
 
-    /** 답변에 사용한 앱 화면 정보(JSON 배열) */
+    /** 답변에 사용한 앱 화면 정보(JSON 배열). 질문이면 학생이 질문할 때 보고 있던 공지 */
     @Column(name = "sources", columnDefinition = "TEXT")
     private String sources;
 
@@ -76,7 +76,14 @@ public class ChatMessage {
     }
 
     public static ChatMessage question(ChatConversation conversation, String content, LocalDateTime now) {
-        return new ChatMessage(conversation, ChatRole.USER, ChatMessageStatus.COMPLETED, content, now);
+        return question(conversation, content, null, now);
+    }
+
+    /** @param sources 학생이 질문할 때 보고 있던 공지. 없으면 null */
+    public static ChatMessage question(ChatConversation conversation, String content, String sources, LocalDateTime now) {
+        ChatMessage question = new ChatMessage(conversation, ChatRole.USER, ChatMessageStatus.COMPLETED, content, now);
+        question.sources = sources;
+        return question;
     }
 
     public static ChatMessage pendingAnswer(ChatConversation conversation, LocalDateTime now) {

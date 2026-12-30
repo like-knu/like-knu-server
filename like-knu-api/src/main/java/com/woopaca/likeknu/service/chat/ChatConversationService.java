@@ -7,6 +7,7 @@ import com.woopaca.likeknu.ChatRole;
 import com.woopaca.likeknu.controller.dto.chat.ChatConversationResponse;
 import com.woopaca.likeknu.controller.dto.chat.ChatStatusResponse.InProgress;
 import com.woopaca.likeknu.controller.dto.chat.ChatStatusResponse.LatestAnswer;
+import com.woopaca.likeknu.entity.Announcement;
 import com.woopaca.likeknu.entity.ChatConversation;
 import com.woopaca.likeknu.entity.ChatMessage;
 import com.woopaca.likeknu.entity.Device;
@@ -79,7 +80,7 @@ public class ChatConversationService {
             throw new BusinessException("아직 답변을 만들고 있어요. 끝난 뒤에 다시 질문해 주세요.");
         }
         usageLimiter.validateRemaining(deviceId);
-        AskedAnnouncement announcement = StringUtils.hasText(announcementId) ? findAnnouncement(announcementId) : null;
+        Announcement announcement = StringUtils.hasText(announcementId) ? findAnnouncement(announcementId) : null;
 
         LocalDateTime now = LocalDateTime.now();
         ChatConversation conversation = StringUtils.hasText(conversationId)
@@ -88,14 +89,15 @@ public class ChatConversationService {
         conversation.use(now);
         List<Exchange> history = findHistory(conversation);
 
-        messageRepository.save(ChatMessage.question(conversation, question, now));
+        messageRepository.save(ChatMessage.question(conversation, question,
+                announcement == null ? null : writeSources(List.of(ChatSource.announcement(announcement))), now));
         ChatMessage answer = messageRepository.save(ChatMessage.pendingAnswer(conversation, now));
         usageLimiter.reserve(deviceId, answer.getId(), now);
         Long departmentId = deviceDepartmentRepository.findByDevice_Id(deviceId)
                 .map(selected -> selected.getDepartment().getId())
                 .orElse(null);
         return new ChatTurn(conversation.getPublicId(), answer.getId(), device.getCampus(), departmentId,
-                question, announcement, history);
+                question, announcement == null ? null : AskedAnnouncement.of(announcement), history);
     }
 
     @Transactional
@@ -104,7 +106,7 @@ public class ChatConversationService {
         usageLimiter.finish(messageId, status, usage);
         messageRepository.findById(messageId)
                 .ifPresent(message -> message.finish(status, content,
-                        sources.isEmpty() ? null : objectMapper.writeValueAsString(sources)));
+                        sources.isEmpty() ? null : writeSources(sources)));
     }
 
     /** 답변을 만들던 서버가 꺼져 진행 중으로만 남은 답변을 중지로 바꿔, 바로 다시 질문할 수 있게 한다. */
@@ -219,9 +221,8 @@ public class ChatConversationService {
                 .orElseThrow(() -> new BusinessException("답변을 찾을 수 없어요."));
     }
 
-    private AskedAnnouncement findAnnouncement(String announcementId) {
+    private Announcement findAnnouncement(String announcementId) {
         return announcementRepository.findById(announcementId)
-                .map(found -> new AskedAnnouncement(found.getId(), found.getAnnouncementTitle(), found.getAnnouncementDate()))
                 .orElseThrow(() -> new BusinessException("이 공지를 찾을 수 없어요. 공지를 빼고 질문해 주세요."));
     }
 
@@ -268,6 +269,10 @@ public class ChatConversationService {
         boolean isExpired = message.getStatus() == ChatMessageStatus.IN_PROGRESS
                 && message.getCreatedAt().isBefore(LocalDateTime.now().minus(ANSWER_EXPIRY));
         return isExpired ? ChatMessageStatus.FAILED : message.getStatus();
+    }
+
+    private String writeSources(List<ChatSource> sources) {
+        return objectMapper.writeValueAsString(sources);
     }
 
     private List<ChatSource> readSources(ChatMessage message) {
