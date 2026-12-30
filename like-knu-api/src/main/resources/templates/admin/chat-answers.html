@@ -15,47 +15,48 @@
     <a th:href="@{/admin/chat/answers(filter=${filter},reviewed=true)}" th:aria-current="${reviewed} ? 'true'">확인함</a>
   </div>
   <p class="meta top" th:if="${filter.name() == 'BAD'}">학생이 쓴 이유는 <a href="/admin/feedback?type=chat">제보의 챗봇 답변</a>에서 볼 수 있어요.</p>
-  <p class="empty" th:if="${items.empty}" th:text="${reviewed} ? '확인한 답변이 없어요.' : '확인할 답변이 없어요.'"></p>
-  <p class="meta top" th:unless="${items.empty}" th:text="${'답변 ' + #numbers.formatInteger(items.totalElements, 1, 'COMMA') + '개'}"></p>
+  <p class="empty" th:if="${items.empty}" th:text="${reviewed} ? '확인한 대화가 없어요.' : '확인할 대화가 없어요.'"></p>
+  <p class="meta top" th:unless="${items.empty}" th:text="${'대화 ' + #numbers.formatInteger(items.totalElements, 1, 'COMMA') + '개'}"></p>
 
-  <article class="card" th:each="item : ${items}">
-    <div class="badges" th:if="${item.feedback() != null or item.status().name() != 'COMPLETED' or item.sources().isEmpty()}">
-      <span class="badge off" th:if="${item.feedback() != null and item.feedback().name() == 'BAD'}">아쉬워요</span>
-      <span class="badge on" th:if="${item.feedback() != null and item.feedback().name() == 'GOOD'}">도움이 됐어요</span>
-      <span class="badge off" th:if="${item.status().name() == 'FAILED'}">답변 실패</span>
-      <span class="badge" th:if="${item.status().name() == 'STOPPED'}">중지한 답변</span>
-      <span class="badge" th:if="${item.status().name() == 'COMPLETED' and item.sources().isEmpty()}">출처 없음</span>
-    </div>
-    <p class="content opinion" th:text="${item.question()}"></p>
-    <p class="label">답변</p>
-    <p class="content" th:unless="${item.answer().isBlank()}" th:text="${item.answer()}"></p>
-    <p class="meta" th:if="${item.answer().isBlank()}">만들어진 내용이 없어요.</p>
-    <th:block th:unless="${item.sources().isEmpty()}">
-      <p class="label">출처</p>
-      <ul class="sources">
-        <li th:each="source : ${item.sources()}">
+  <article class="card chat" th:each="item : ${items}">
+    <th:block th:each="answer : ${item.answers()}">
+      <p class="chat-time" th:text="${#temporals.format(answer.createdAt(), 'yyyy년 M월 d일 HH:mm')}"></p>
+      <div class="chat-question" th:unless="${answer.question().isBlank()}">
+        <p class="chat-asked" th:each="source : ${answer.askedAnnouncements()}">물어본 공지:
           <a th:if="${source.url()}" th:href="${source.url()}" target="_blank" rel="noreferrer" th:text="${source.title()}"></a>
           <span th:unless="${source.url()}" th:text="${source.title()}"></span>
-        </li>
-      </ul>
+        </p>
+        <p class="bubble" th:text="${answer.question()}"></p>
+      </div>
+      <div class="chat-answer">
+        <p class="bubble" data-bold th:unless="${answer.answer().isBlank()}" th:text="${answer.answer()}"></p>
+        <p class="bubble none" th:if="${answer.answer().isBlank()}"
+           th:text="${answer.status().name() == 'IN_PROGRESS' ? '답변을 만들고 있어요.' : '만들어진 내용이 없어요.'}"></p>
+        <th:block th:replace="~{admin/parts :: sources('출처', ${answer.sources()})}"></th:block>
+        <div class="badges" th:if="${answer.feedback() != null or answer.reviewed() != reviewed or answer.status().name() != 'COMPLETED' or answer.sources().isEmpty()}">
+          <span class="badge off" th:if="${answer.feedback() != null and answer.feedback().name() == 'BAD'}">아쉬워요</span>
+          <span class="badge on" th:if="${answer.feedback() != null and answer.feedback().name() == 'GOOD'}">도움이 됐어요</span>
+          <span class="badge off" th:if="${answer.status().name() == 'FAILED'}">답변 실패</span>
+          <span class="badge" th:if="${answer.status().name() == 'STOPPED'}">중지한 답변</span>
+          <span class="badge" th:if="${answer.status().name() == 'COMPLETED' and answer.sources().isEmpty()}">출처 없음</span>
+          <span class="badge" th:if="${answer.reviewed() != reviewed and answer.status().name() != 'IN_PROGRESS'}" th:text="${answer.reviewed() ? '확인함' : '확인 전'}"></span>
+        </div>
+      </div>
     </th:block>
-    <p class="reason meta" th:text="${#temporals.format(item.createdAt(), 'yyyy년 M월 d일 HH:mm')}"></p>
     <form class="actions" method="post" th:action="@{/admin/chat/answers}">
-      <input type="hidden" name="ids" th:value="${item.id()}">
-      <input type="hidden" name="seenBadIds" th:if="${item.feedback() != null and item.feedback().name() == 'BAD'}" th:value="${item.id()}">
+      <input type="hidden" name="ids" th:value="${#strings.listJoin(item.answerIds(reviewed), ',')}">
+      <input type="hidden" name="seenBadIds" th:value="${#strings.listJoin(item.badIds(), ',')}">
       <input type="hidden" name="filter" th:value="${filter}">
       <input type="hidden" name="reviewed" th:value="${!reviewed}">
       <button th:text="${reviewed ? '확인 전으로 되돌리기' : '확인함으로 표시'}"></button>
     </form>
   </article>
   <form class="actions" method="post" th:action="@{/admin/chat/answers}" th:if="${!reviewed and items.numberOfElements > 1}">
-    <th:block th:each="item : ${items}">
-      <input type="hidden" name="ids" th:value="${item.id()}">
-      <input type="hidden" name="seenBadIds" th:if="${item.feedback() != null and item.feedback().name() == 'BAD'}" th:value="${item.id()}">
-    </th:block>
+    <input type="hidden" name="ids" th:value="${#strings.listJoin(pageAnswerIds, ',')}">
+    <input type="hidden" name="seenBadIds" th:value="${#strings.listJoin(pageBadIds, ',')}">
     <input type="hidden" name="filter" th:value="${filter}">
     <input type="hidden" name="reviewed" value="true">
-    <button class="primary" th:data-confirm="${'이 페이지의 답변 ' + items.numberOfElements + '개를 모두 확인함으로 표시할까요?'}">이 페이지 모두 확인</button>
+    <button class="primary" th:data-confirm="${'이 페이지의 대화 ' + items.numberOfElements + '개를 모두 확인함으로 표시할까요?'}">이 페이지 모두 확인</button>
   </form>
   <nav class="pager" aria-label="페이지" th:if="${items.hasPrevious() or items.hasNext()}">
     <a class="button" th:if="${items.hasPrevious()}"

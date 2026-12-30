@@ -18,5 +18,16 @@
 
 <p class="empty" th:fragment="empty" th:if="${items.empty}"
    th:text="${handled} ? '처리한 내역이 없어요.' : '처리할 내역이 없어요.'"></p>
+
+<!-- 챗봇 질문과 답변에 연결된 공지, 장소 등 -->
+<th:block th:fragment="sources(label, sources)" th:unless="${sources.isEmpty()}">
+  <p class="label" th:text="${label}"></p>
+  <ul class="sources">
+    <li th:each="source : ${sources}">
+      <a th:if="${source.url()}" th:href="${source.url()}" target="_blank" rel="noreferrer" th:text="${source.title()}"></a>
+      <span th:unless="${source.url()}" th:text="${source.title()}"></span>
+    </li>
+  </ul>
+</th:block>
 </body>
 </html>

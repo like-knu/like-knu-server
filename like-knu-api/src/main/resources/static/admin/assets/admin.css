@@ -177,6 +177,18 @@ button.text { padding-inline: 0; background: none; color: var(--sub); }
 .form .actions { justify-content: flex-end; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 20px; }
 
+/* 챗봇 대화 */
+.chat-time { margin: 20px 0 8px; color: var(--sub); font-size: 13px; text-align: center; }
+.chat-time:first-child { margin-top: 0; }
+.chat-question { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 10px; }
+.chat-asked { max-width: 85%; margin-bottom: 6px; color: var(--sub); font-size: 13px; }
+.bubble { width: fit-content; max-width: 85%; padding: 10px 14px; border-radius: 16px; background: var(--press); white-space: pre-line; }
+.chat-question .bubble { background: var(--on-background); }
+.bubble.none { color: var(--sub); }
+.chat-answer .label { margin-top: 8px; }
+.chat-answer .badges { margin: 8px 0 0; }
+.chat .actions { padding-top: 14px; border-top: 1px solid var(--line); }
+
 /* 시내버스 시간표 */
 .timetable-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
 .timetable-row:not(:has(button)) { grid-template-columns: 96px minmax(0, 1fr); }

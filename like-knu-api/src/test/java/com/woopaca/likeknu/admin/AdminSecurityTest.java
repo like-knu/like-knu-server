@@ -166,7 +166,8 @@ class AdminSecurityTest {
         ChatConversation conversation = conversationRepository.save(new ChatConversation(device, now));
         messageRepository.save(ChatMessage.question(conversation, "앞의 질문", now));
         messageRepository.save(ChatMessage.pendingAnswer(conversation, now));
-        messageRepository.save(ChatMessage.question(conversation, "편의점 <b>어디</b>야?", now));
+        messageRepository.save(ChatMessage.question(conversation, "편의점 <b>어디</b>야?",
+                "[{\"type\": \"ANNOUNCEMENT\", \"title\": \"편의점 운영 안내\"}]", now));
         ChatMessage answer = ChatMessage.pendingAnswer(conversation, now);
         answer.finish(ChatMessageStatus.COMPLETED, "드림하우스에 있어요",
                 "[{\"type\": \"PLACE\", \"title\": \"신관캠 드림하우스\"}]");
@@ -185,6 +186,7 @@ class AdminSecurityTest {
                 {"/admin/reports?type=nickname", "이상한이름"}, {"/admin/reports?handled=true", "처리한 내역이 없어요"},
                 {"/admin/feedback", "메뉴가 달라요"}, {"/admin/feedback?type=suggestion", "건의해요"},
                 {"/admin/feedback?type=chat", "편의점 &lt;b&gt;어디"}, {"/admin/feedback?type=chat", "신관캠 드림하우스"},
+                {"/admin/feedback?type=chat", "편의점 운영 안내"},
                 {"/admin/feedback?type=chat", "필요한 내용이 빠졌어요"}, {"/admin/feedback?type=chat", "한 곳 더 있어요"},
                 {"/admin/feedback?type=chat", "0%"}, {"/admin/feedback?type=chat", "질문과 답변을 볼 수 없어요"},
                 {"/admin/banners", "배너 제목"}, {"/admin/banners/new", "새 배너"}, {"/admin/versions", "7.1.0"}

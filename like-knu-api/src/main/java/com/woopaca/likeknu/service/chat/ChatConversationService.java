@@ -33,7 +33,9 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * 대화를 저장하고 불러온다. AI를 기다리는 동안 DB 연결을 잡지 않도록 답변을 만드는 일과 나눠 둔다.
@@ -180,11 +182,15 @@ public class ChatConversationService {
         return messageRepository.findById(messageId).map(this::toReview);
     }
 
-    /** 운영자가 확인할 답변 목록. 학생이 지운 대화도 들어 있다. */
-    public Page<AnswerReview> findReviews(ChatAnswerFilter filter, boolean reviewed, Pageable pageable) {
-        return messageRepository.findAnswersToReview(filter.name(), reviewed, DATE_OR_AMOUNT,
-                        LocalDateTime.now().minus(ANSWER_EXPIRY), pageable)
-                .map(this::toReview);
+    /** 운영자가 확인할 답변이 있는 대화 목록. 앞뒤 흐름을 볼 수 있게 대화의 다른 답변도 담고, 학생이 지운 대화도 들어 있다. */
+    public Page<ConversationReview> findConversationReviews(ChatAnswerFilter filter, boolean reviewed, Pageable pageable) {
+        Page<Long> conversationIds = messageRepository.findConversationIdsToReview(filter.name(), reviewed,
+                DATE_OR_AMOUNT, LocalDateTime.now().minus(ANSWER_EXPIRY), pageable);
+        Map<Long, List<ChatMessage>> messages = messageRepository
+                .findByConversation_IdInOrderByIdAsc(conversationIds.getContent())
+                .stream()
+                .collect(Collectors.groupingBy(message -> message.getConversation().getId()));
+        return conversationIds.map(id -> toConversationReview(messages.get(id)));
     }
 
     /**
@@ -201,17 +207,56 @@ public class ChatConversationService {
         messageRepository.cancelReviewed(messageIds);
     }
 
+    private ConversationReview toConversationReview(List<ChatMessage> messages) {
+        List<AnswerReview> answers = new ArrayList<>();
+        ChatMessage question = null;
+        for (ChatMessage message : messages) {
+            if (message.getRole() == ChatRole.USER) {
+                question = message;
+            } else {
+                answers.add(toReview(question, message));
+            }
+        }
+        return new ConversationReview(answers);
+    }
+
     private AnswerReview toReview(ChatMessage answer) {
-        String question = messageRepository.findFirstByConversationAndRoleAndIdLessThanOrderByIdDesc(
-                        answer.getConversation(), ChatRole.USER, answer.getId())
-                .map(ChatMessage::getContent)
-                .orElse("");
-        return new AnswerReview(answer.getId(), question, answer.getContent(), readSources(answer),
+        return toReview(messageRepository.findFirstByConversationAndRoleAndIdLessThanOrderByIdDesc(
+                answer.getConversation(), ChatRole.USER, answer.getId()).orElse(null), answer);
+    }
+
+    /** @param question 없으면 null */
+    private AnswerReview toReview(ChatMessage question, ChatMessage answer) {
+        return new AnswerReview(answer.getId(), question == null ? "" : question.getContent(),
+                question == null ? List.of() : readSources(question), answer.getContent(), readSources(answer),
                 currentStatus(answer), answer.getFeedback(), answer.isReviewed(), answer.getCreatedAt());
     }
 
-    /** @param feedback 학생이 평가하지 않았으면 null */
-    public record AnswerReview(Long id, String question, String answer, List<ChatSource> sources,
+    /** @param answers 먼저 한 질문부터 */
+    public record ConversationReview(List<AnswerReview> answers) {
+
+        /** 확인 여부를 바꿀 답변. 만들고 있는 답변은 아직 내용을 볼 수 없어 뺀다. */
+        public List<Long> answerIds(boolean reviewed) {
+            return answers.stream()
+                    .filter(answer -> answer.reviewed() == reviewed && answer.status() != ChatMessageStatus.IN_PROGRESS)
+                    .map(AnswerReview::id)
+                    .toList();
+        }
+
+        public List<Long> badIds() {
+            return answers.stream()
+                    .filter(answer -> answer.feedback() == ChatFeedback.BAD)
+                    .map(AnswerReview::id)
+                    .toList();
+        }
+    }
+
+    /**
+     * @param askedAnnouncements 학생이 질문할 때 보고 있던 공지. 없으면 비어 있다.
+     * @param feedback 학생이 평가하지 않았으면 null
+     */
+    public record AnswerReview(Long id, String question, List<ChatSource> askedAnnouncements,
+                               String answer, List<ChatSource> sources,
                                ChatMessageStatus status, ChatFeedback feedback, boolean reviewed,
                                LocalDateTime createdAt) {
     }
