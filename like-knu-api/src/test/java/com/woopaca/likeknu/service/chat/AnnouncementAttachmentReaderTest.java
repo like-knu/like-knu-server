@@ -22,6 +22,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.ResourceAccessException;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -30,6 +32,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -88,6 +92,59 @@ class AnnouncementAttachmentReaderTest {
         assertThat(content.getUnreadFileNames()).containsExactly("포스터.png");
         reader.read(announcement);
         verify(bodyClient, times(1)).fetchAttachments(any());
+    }
+
+    @DisplayName("압축 파일 안의 안내문을 먼저 읽고, 명단과 이미지는 읽지 않았다고 적는다")
+    @Test
+    void should_readArchive() throws IOException {
+        attach("매뉴얼.zip");
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(output)) {
+            for (String name : List.of("폴더/신청서.hwp", "폴더/포스터.png", "합격자 명단/공주.hwp", "폴더/신청 안내.pdf", "천안/신청 안내.pdf")) {
+                zip.putNextEntry(new ZipEntry(name));
+            }
+        }
+        when(bodyClient.download(any(), any())).thenReturn(Optional.of(output.toByteArray()));
+
+        AnnouncementAttachmentContent content = reader.read(announcement).orElseThrow();
+        assertThat(content.getContent()).isEqualTo("""
+                [첨부파일: 매뉴얼.zip]
+                (이 압축 파일에서 읽지 못한 파일: 폴더/포스터.png, 합격자 명단/공주.hwp)
+                [압축 파일 안의 파일: 폴더/신청 안내.pdf]
+                폴더/신청 안내.pdf 내용
+                [압축 파일 안의 파일: 천안/신청 안내.pdf]
+                천안/신청 안내.pdf 내용
+                [압축 파일 안의 파일: 폴더/신청서.hwp]
+                폴더/신청서.hwp 내용""");
+        assertThat(content.getUnreadFileNames()).isEmpty();
+        verify(textReader, never()).read(eq("합격자 명단/공주.hwp"), any());
+    }
+
+    @DisplayName("깨진 압축 파일은 이름만 남기고, 엑셀보다 일반 문서를 먼저 읽는다")
+    @Test
+    void should_preferDocuments() {
+        attach("깨짐.zip", "여석.xlsx", "선발기준.hwp", "규정.hwp", "일정.docx");
+
+        AnnouncementAttachmentContent content = reader.read(announcement).orElseThrow();
+        assertThat(content.getContent()).contains("선발기준.hwp 내용", "규정.hwp 내용", "일정.docx 내용");
+        assertThat(content.getUnreadFileNames()).containsExactly("깨짐.zip", "여석.xlsx");
+
+        contentRepository.deleteAll();
+        attach("모집 공고.hwp", "세부 계획.hwp", "모집 학과.xlsx", "지원자격.hwp");
+        assertThat(reader.read(announcement).orElseThrow().getUnreadFileNames()).containsExactly("모집 학과.xlsx");
+
+        contentRepository.deleteAll();
+        attach("깨짐.zip");
+        assertThat(reader.read(announcement).orElseThrow().getUnreadFileNames()).containsExactly("깨짐.zip");
+    }
+
+    @DisplayName("이름이 같아도 엑셀은 문서와 따로 읽는다")
+    @Test
+    void should_readSheet_when_documentHasSameName() {
+        attach("부복수전공 여석.hwp", "부복수전공 여석.pdf", "부복수전공 여석.xlsx");
+
+        assertThat(reader.read(announcement).orElseThrow().getContent())
+                .contains("여석.hwp 내용", "여석.xlsx 내용").doesNotContain("여석.pdf 내용");
     }
 
     @DisplayName("사람 이름이 적힌 명단은 내려받지 않는다")

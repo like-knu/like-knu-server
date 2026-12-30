@@ -4,17 +4,18 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * 첨부파일에서 글자를 읽는다. PDF, hwp, hwpx만 읽을 수 있다.
+ * 첨부파일에서 글자를 읽는다. PDF, 한글(hwp, hwpx), 워드(docx), 엑셀(xlsx, xls), 파워포인트(pptx)만 읽을 수 있다.
  */
 @Slf4j
 @Component
 public class AttachmentTextReader {
 
-    private static final Pattern READABLE = Pattern.compile(".*\\.(pdf|hwpx?)$");
+    private static final Pattern READABLE = Pattern.compile(".*\\.(pdf|hwpx?|docx|xlsx?|pptx)$");
     /** 글자 정보가 없는 스캔 문서로 보는 길이 */
     private static final int MIN_LETTERS = 20;
     /** 포스터처럼 글꼴 정보가 없는 PDF는 엉뚱한 기호로 읽힌다. */
@@ -55,9 +56,22 @@ public class AttachmentTextReader {
             return PdfText.read(file);
         }
         if (startsWith(file, 'P', 'K')) {
-            return HwpxText.read(file);
+            return readZipped(ZippedXml.read(file));
         }
-        return HwpText.read(file);
+        return XlsText.matches(file) ? XlsText.read(file) : HwpText.read(file);
+    }
+
+    private static String readZipped(Map<String, byte[]> entries) throws Exception {
+        if (HwpxText.matches(entries)) {
+            return HwpxText.read(entries);
+        }
+        if (XlsxText.matches(entries)) {
+            return XlsxText.read(entries);
+        }
+        if (OfficeText.matches(entries)) {
+            return OfficeText.read(entries);
+        }
+        throw new IllegalArgumentException("본문이 없는 문서");
     }
 
     private static boolean startsWith(byte[] file, char... signature) {
