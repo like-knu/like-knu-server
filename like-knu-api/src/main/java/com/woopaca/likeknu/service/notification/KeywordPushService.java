@@ -4,6 +4,7 @@ import com.woopaca.likeknu.NotificationType;
 import com.woopaca.likeknu.entity.Announcement;
 import com.woopaca.likeknu.entity.Department;
 import com.woopaca.likeknu.entity.Device;
+import com.woopaca.likeknu.entity.Keyword;
 import com.woopaca.likeknu.job.announcement.event.NewAnnouncementsSavedEvent;
 import com.woopaca.likeknu.repository.DeviceDepartmentRepository;
 import com.woopaca.likeknu.repository.KeywordRepository;
@@ -15,6 +16,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -65,10 +67,11 @@ public class KeywordPushService {
             publishDepartment(announcement, announcement.getDepartment());
             return;
         }
-        List<Device> matched = keywordRepository.findSubscribersMatching(
+        List<Keyword> keywords = keywordRepository.findAllMatching(
                 announcement.getAnnouncementTitle(), announcement.getCampus());
+        List<Device> matched = devicesOf(keywords);
         Set<String> notified = findNotified(matched, announcement, Set.of(NotificationType.DEPARTMENT));
-        send(NotificationType.KEYWORD_MATCH, KEYWORD_NOTIFICATION_TITLE, announcement, exclude(matched, notified));
+        sendKeyword(announcement, exclude(matched, notified), keywords);
     }
 
     /**
@@ -77,15 +80,17 @@ public class KeywordPushService {
     private void publishDepartment(Announcement announcement, Department department) {
         List<Device> subscribers = deviceDepartmentRepository.findSubscribers(department.getId());
         Set<String> subscriberIds = subscribers.stream().map(Device::getId).collect(Collectors.toSet());
-        List<Device> matched = exclude(keywordRepository.findDepartmentSubscribersMatching(
-                announcement.getAnnouncementTitle(), department.getId()), subscriberIds);
+        List<Keyword> keywords = keywordRepository.findAllDepartmentMatching(
+                announcement.getAnnouncementTitle(), department.getId());
+        List<Device> matched = exclude(devicesOf(keywords), subscriberIds);
 
         Set<String> notified = findNotified(
                 Stream.concat(subscribers.stream(), matched.stream()).toList(),
                 announcement, Set.of(NotificationType.KEYWORD_MATCH, NotificationType.DEPARTMENT));
-        send(NotificationType.DEPARTMENT, String.format(DEPARTMENT_NOTIFICATION_TITLE, department.getName()),
-                announcement, exclude(subscribers, notified));
-        send(NotificationType.KEYWORD_MATCH, KEYWORD_NOTIFICATION_TITLE, announcement, exclude(matched, notified));
+        String title = String.format(DEPARTMENT_NOTIFICATION_TITLE, department.getName());
+        pushNotificationService.publish(
+                notificationOf(NotificationType.DEPARTMENT, title, announcement), exclude(subscribers, notified));
+        sendKeyword(announcement, exclude(matched, notified), keywords);
     }
 
     private Set<String> findNotified(List<Device> recipients, Announcement announcement, Set<NotificationType> types) {
@@ -100,11 +105,23 @@ public class KeywordPushService {
                 .toList();
     }
 
-    private void send(NotificationType type, String title, Announcement announcement, List<Device> recipients) {
+    private static List<Device> devicesOf(List<Keyword> keywords) {
+        return keywords.stream().map(Keyword::getDevice).distinct().toList();
+    }
+
+    /** 나중에 키워드를 지워도 이유를 알 수 있도록, 제목에 넣을 키워드는 보낼 때 정한다. */
+    private void sendKeyword(Announcement announcement, List<Device> recipients, List<Keyword> keywords) {
+        Map<String, String> titles = keywords.stream().collect(Collectors.groupingBy(
+                keyword -> keyword.getDevice().getId(),
+                Collectors.collectingAndThen(
+                        Collectors.mapping(Keyword::getKeyword, Collectors.toList()), KeywordNotificationTitle::of)));
         pushNotificationService.publish(
-                PushNotification.ofTarget(type, title, announcement.getAnnouncementTitle(),
-                        announcement.getAnnouncementUrl(), announcement.getId()),
-                recipients
-        );
+                notificationOf(NotificationType.KEYWORD_MATCH, KEYWORD_NOTIFICATION_TITLE, announcement),
+                recipients, titles);
+    }
+
+    private static PushNotification notificationOf(NotificationType type, String title, Announcement announcement) {
+        return PushNotification.ofTarget(type, title, announcement.getAnnouncementTitle(),
+                announcement.getAnnouncementUrl(), announcement.getId());
     }
 }

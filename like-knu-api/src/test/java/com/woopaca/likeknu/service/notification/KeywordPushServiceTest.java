@@ -30,6 +30,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -89,6 +90,33 @@ class KeywordPushServiceTest {
     }
 
     @Test
+    @DisplayName("기기마다 걸린 키워드를 푸시와 내역의 제목에 넣고, 키워드를 지워도 내역의 제목은 그대로 둔다")
+    void showsMatchedKeywordsPerDevice() {
+        saveDevice("one", "token-one", true);
+        saveKeyword(saveDevice("two", "token-two", true), "신청");
+        saveKeyword(saveDevice("overlap", "token-overlap", true), "장학");
+        saveKeyword(saveDevice("unmatched", "token-unmatched", true), "토익");
+        Announcement announcement = entityManager.persistAndFlush(announcement("https://knu/1"));
+        commit();
+
+        keywordPushService.onNewAnnouncementsSaved(new NewAnnouncementsSavedEvent(List.of(announcement)));
+        TestTransaction.start();
+        entityManager.getEntityManager().createQuery("DELETE FROM Keyword").executeUpdate();
+        commit();
+
+        String single = "'장학금' 키워드 공지가 올라왔어요";
+        Map<String, String> expected = Map.of("one", single, "two", "'장학금', '신청' 키워드 공지가 올라왔어요",
+                "overlap", single, "unmatched", single);
+        assertThat(events.stream(PushDispatchEvent.class).flatMap(event -> event.messages().stream()))
+                .hasSize(4)
+                .allSatisfy(message -> assertThat(message.title())
+                        .isEqualTo(expected.get(message.to().substring("token-".length()))));
+        expected.forEach((deviceId, title) ->
+                assertThat(notificationService.getNotificationList(deviceId, PageDto.of(1))).singleElement()
+                        .satisfies(notification -> assertThat(notification.notificationTitle()).isEqualTo(title)));
+    }
+
+    @Test
     @DisplayName("한 공지의 알림을 저장하지 못해도 나머지 공지는 알린다")
     void isolatesFailurePerAnnouncement() {
         saveDevice("on", "token-on", true);
@@ -126,7 +154,10 @@ class KeywordPushServiceTest {
                     assertThat(notification.notificationTitle()).isEqualTo("컴퓨터공학과에 새 공지가 올라왔어요");
                 });
         assertThat(notificationService.getNotificationList("keyword-only", PageDto.of(1))).singleElement()
-                .satisfies(notification -> assertThat(notification.type()).isEqualTo(NotificationType.KEYWORD_MATCH));
+                .satisfies(notification -> {
+                    assertThat(notification.type()).isEqualTo(NotificationType.KEYWORD_MATCH);
+                    assertThat(notification.notificationTitle()).isEqualTo("'장학금' 키워드 공지가 올라왔어요");
+                });
         assertThat(notificationService.getNotificationList("department-only", PageDto.of(1))).singleElement()
                 .satisfies(notification -> assertThat(notification.type()).isEqualTo(NotificationType.DEPARTMENT));
         assertThat(notificationService.getNotificationList("other", PageDto.of(1))).isEmpty();
@@ -205,9 +236,13 @@ class KeywordPushServiceTest {
                 .build();
         device.updateNotification(turnOn);
         entityManager.persist(device);
-        Keyword keyword = Keyword.of(device, "장학금");
+        saveKeyword(device, "장학금");
+        return device;
+    }
+
+    private void saveKeyword(Device device, String value) {
+        Keyword keyword = Keyword.of(device, value);
         ReflectionTestUtils.setField(keyword, "createdAt", LocalDateTime.now());
         entityManager.persist(keyword);
-        return device;
     }
 }
