@@ -45,7 +45,7 @@ public class SlackClient {
             if (response.getCode() != 200) {
                 log.warn("Slack 메시지 전송 실패. code: {}, message: {}", response.getCode(), response.getMessage());
             }
-            log.info("Slack 메시지 전송 성공. message: {}, channel: {}", message, channel);
+            log.info("Slack 메시지 전송 성공. channel: {}", channel);
         } catch (IOException e) {
             log.warn("Slack 메시지 전송 중 오류 발생. message: {}", e.getMessage());
         }

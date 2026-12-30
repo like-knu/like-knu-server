@@ -39,6 +39,13 @@ management:
   opentelemetry:
     resource-attributes:
       "[service.name]": like-knu
+    # 로그는 secrets에서 endpoint와 headers.Authorization을 함께 넣은 환경에서만 보낸다.
+    logging:
+      export:
+        schedule-delay: 5s
+        otlp:
+          connect-timeout: 3s
+          compression: gzip
   otlp:
     metrics:
       export:
