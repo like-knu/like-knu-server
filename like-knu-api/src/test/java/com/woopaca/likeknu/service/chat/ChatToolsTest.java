@@ -128,7 +128,7 @@ class ChatToolsTest {
         assertThat(((Meals) chatTools.getMeals(null, today.plusDays(6).toString(), 1, context)).notice()).isNull();
     }
 
-    @DisplayName("요일표에 어느 주인지 적는다")
+    @DisplayName("달력에 어느 주인지 적는다")
     @Test
     void should_nameWeeks() {
         assertThat(ChatAssistant.listWeekdays(LocalDate.of(2026, 12, 26)))
@@ -148,7 +148,7 @@ class ChatToolsTest {
         assertThat(sources()).isEmpty();
     }
 
-    @DisplayName("연말에 다음 해의 날짜를 올해로 넣어도 바로잡고, 요일표에 연도를 적는다")
+    @DisplayName("연말에 다음 해의 날짜를 올해로 넣어도 바로잡고, 달력에 연도를 적는다")
     @Test
     void should_useNextYear_atYearEnd() {
         LocalDate yearEnd = LocalDate.of(2026, 12, 26);
