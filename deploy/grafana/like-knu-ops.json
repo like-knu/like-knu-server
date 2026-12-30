@@ -21,7 +21,86 @@
   ]
  },
  "templating": {
-  "list": []
+  "list": [
+   {
+    "name": "log_server",
+    "label": "로그 서버",
+    "type": "custom",
+    "query": "운영 : like-knu, 개발 : like-knu-dev",
+    "options": [
+     {
+      "text": "운영",
+      "value": "like-knu",
+      "selected": true
+     },
+     {
+      "text": "개발",
+      "value": "like-knu-dev",
+      "selected": false
+     }
+    ],
+    "current": {
+     "text": "운영",
+     "value": "like-knu"
+    },
+    "multi": false,
+    "includeAll": false,
+    "hide": 0,
+    "skipUrlSync": false
+   },
+   {
+    "name": "log_level",
+    "label": "로그 레벨",
+    "type": "custom",
+    "query": "ERROR : error, WARN : warn, INFO : info",
+    "options": [
+     {
+      "text": "ERROR",
+      "value": "error",
+      "selected": true
+     },
+     {
+      "text": "WARN",
+      "value": "warn",
+      "selected": true
+     },
+     {
+      "text": "INFO",
+      "value": "info",
+      "selected": true
+     }
+    ],
+    "current": {
+     "text": [
+      "ERROR",
+      "WARN",
+      "INFO"
+     ],
+     "value": [
+      "error",
+      "warn",
+      "info"
+     ]
+    },
+    "multi": true,
+    "includeAll": false,
+    "hide": 0,
+    "skipUrlSync": false
+   },
+   {
+    "name": "log_search",
+    "label": "로그 검색어",
+    "type": "textbox",
+    "query": "",
+    "options": [],
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "hide": 0,
+    "skipUrlSync": false
+   }
+  ]
  },
  "panels": [
   {
@@ -4518,121 +4597,9 @@
   },
   {
    "type": "row",
-   "title": "서버 로그 (로그 전송을 배포한 뒤부터 나온다)",
-   "collapsed": true,
-   "panels": [
-    {
-     "type": "logs",
-     "title": "오류",
-     "description": "ERROR 로그 원문.",
-     "id": 61,
-     "datasource": {
-      "type": "loki",
-      "uid": "grafanacloud-logs"
-     },
-     "targets": [
-      {
-       "datasource": {
-        "type": "loki",
-        "uid": "grafanacloud-logs"
-       },
-       "refId": "A",
-       "expr": "{service_name=\"like-knu\"} | detected_level=~\"error|critical|fatal\"",
-       "queryType": "range"
-      }
-     ],
-     "options": {
-      "showTime": true,
-      "wrapLogMessage": true,
-      "sortOrder": "Descending",
-      "enableLogDetails": true,
-      "dedupStrategy": "none",
-      "prettifyLogMessage": false,
-      "showLabels": false,
-      "showCommonLabels": false
-     },
-     "gridPos": {
-      "x": 0,
-      "y": 120,
-      "w": 12,
-      "h": 10
-     }
-    },
-    {
-     "type": "logs",
-     "title": "경고",
-     "description": "WARN 로그 원문. 학과 공지, 시내버스 수집 실패와 챗봇 답변 시간 초과도 여기에 남는다.",
-     "id": 62,
-     "datasource": {
-      "type": "loki",
-      "uid": "grafanacloud-logs"
-     },
-     "targets": [
-      {
-       "datasource": {
-        "type": "loki",
-        "uid": "grafanacloud-logs"
-       },
-       "refId": "A",
-       "expr": "{service_name=\"like-knu\"} | detected_level=\"warn\"",
-       "queryType": "range"
-      }
-     ],
-     "options": {
-      "showTime": true,
-      "wrapLogMessage": true,
-      "sortOrder": "Descending",
-      "enableLogDetails": true,
-      "dedupStrategy": "none",
-      "prettifyLogMessage": false,
-      "showLabels": false,
-      "showCommonLabels": false
-     },
-     "gridPos": {
-      "x": 12,
-      "y": 120,
-      "w": 12,
-      "h": 10
-     }
-    },
-    {
-     "type": "logs",
-     "title": "푸시 발송",
-     "description": "종류와 받는 사람 수.",
-     "id": 63,
-     "datasource": {
-      "type": "loki",
-      "uid": "grafanacloud-logs"
-     },
-     "targets": [
-      {
-       "datasource": {
-        "type": "loki",
-        "uid": "grafanacloud-logs"
-       },
-       "refId": "A",
-       "expr": "{service_name=\"like-knu\"} |~ \"PushDispatcher|ExpoPushClient|InvalidPushTokenCleaner\"",
-       "queryType": "range"
-      }
-     ],
-     "options": {
-      "showTime": true,
-      "wrapLogMessage": true,
-      "sortOrder": "Descending",
-      "enableLogDetails": true,
-      "dedupStrategy": "none",
-      "prettifyLogMessage": false,
-      "showLabels": false,
-      "showCommonLabels": false
-     },
-     "gridPos": {
-      "x": 0,
-      "y": 130,
-      "w": 24,
-      "h": 8
-     }
-    }
-   ],
+   "title": "서버 로그",
+   "collapsed": false,
+   "panels": [],
    "id": 60,
    "gridPos": {
     "x": 0,
@@ -4643,6 +4610,272 @@
    "datasource": {
     "type": "prometheus",
     "uid": "grafanacloud-prom"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "로그 수",
+   "id": 64,
+   "description": "맨 위에서 고른 서버, 레벨, 검색어에 맞는 로그의 수. 막대가 갑자기 커진 구간을 끌어서 고르면 그 시간의 로그만 볼 수 있다.",
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     },
+     "refId": "A",
+     "queryType": "range",
+     "legendFormat": "{{detected_level}}",
+     "expr": "sum by (detected_level) (count_over_time({service_name=\"$log_server\"} | detected_level=~\"$log_level\" |~ `(?i)$log_search` [$__auto]))"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "decimals": 0,
+     "min": 0,
+     "custom": {
+      "drawStyle": "bars",
+      "fillOpacity": 80,
+      "lineWidth": 0,
+      "barAlignment": -1,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "error"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "ERROR"
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#E03B3B"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "warn"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "WARN"
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#E09400"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "info"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "INFO"
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987E5"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 120,
+    "w": 24,
+    "h": 6
+   },
+   "maxDataPoints": 80,
+   "interval": "1m"
+  },
+  {
+   "type": "logs",
+   "title": "로그 검색",
+   "id": 65,
+   "description": "맨 위의 로그 서버, 로그 레벨, 로그 검색어로 거른 결과. 검색어는 대소문자를 구분하지 않고 정규식도 쓸 수 있다(예: 버스|식단). 로그를 누르면 클래스 이름과 예외 전체가 나온다.",
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     },
+     "refId": "A",
+     "queryType": "range",
+     "expr": "{service_name=\"$log_server\"} | detected_level=~\"$log_level\" |~ `(?i)$log_search`"
+    }
+   ],
+   "options": {
+    "showTime": true,
+    "wrapLogMessage": true,
+    "sortOrder": "Descending",
+    "enableLogDetails": true,
+    "dedupStrategy": "none",
+    "prettifyLogMessage": false,
+    "showLabels": false,
+    "showCommonLabels": false
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 126,
+    "w": 24,
+    "h": 14
+   }
+  },
+  {
+   "type": "logs",
+   "title": "오류",
+   "description": "ERROR 로그 원문.",
+   "id": 61,
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     },
+     "refId": "A",
+     "expr": "{service_name=\"like-knu\"} | detected_level=~\"error|critical|fatal\"",
+     "queryType": "range"
+    }
+   ],
+   "options": {
+    "showTime": true,
+    "wrapLogMessage": true,
+    "sortOrder": "Descending",
+    "enableLogDetails": true,
+    "dedupStrategy": "none",
+    "prettifyLogMessage": false,
+    "showLabels": false,
+    "showCommonLabels": false
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 140,
+    "w": 12,
+    "h": 10
+   }
+  },
+  {
+   "type": "logs",
+   "title": "경고",
+   "description": "WARN 로그 원문. 학과 공지, 시내버스 수집 실패와 챗봇 답변 시간 초과도 여기에 남는다.",
+   "id": 62,
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     },
+     "refId": "A",
+     "expr": "{service_name=\"like-knu\"} | detected_level=\"warn\"",
+     "queryType": "range"
+    }
+   ],
+   "options": {
+    "showTime": true,
+    "wrapLogMessage": true,
+    "sortOrder": "Descending",
+    "enableLogDetails": true,
+    "dedupStrategy": "none",
+    "prettifyLogMessage": false,
+    "showLabels": false,
+    "showCommonLabels": false
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 140,
+    "w": 12,
+    "h": 10
+   }
+  },
+  {
+   "type": "logs",
+   "title": "푸시 발송",
+   "description": "종류와 받는 사람 수.",
+   "id": 63,
+   "datasource": {
+    "type": "loki",
+    "uid": "grafanacloud-logs"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "grafanacloud-logs"
+     },
+     "refId": "A",
+     "expr": "{service_name=\"like-knu\"} |~ \"PushDispatcher|ExpoPushClient|InvalidPushTokenCleaner\"",
+     "queryType": "range"
+    }
+   ],
+   "options": {
+    "showTime": true,
+    "wrapLogMessage": true,
+    "sortOrder": "Descending",
+    "enableLogDetails": true,
+    "dedupStrategy": "none",
+    "prettifyLogMessage": false,
+    "showLabels": false,
+    "showCommonLabels": false
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 150,
+    "w": 24,
+    "h": 8
    }
   }
  ],
