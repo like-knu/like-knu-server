@@ -192,6 +192,20 @@ class ChatApiTest {
         assertThat(answer.at("/sources/0/title").asString()).isEqualTo("학사일정");
     }
 
+    @DisplayName("답변 맨 앞의 웃음소리는 나뉘어 와도 지우고, 웃음소리뿐이면 그대로 보낸다")
+    @Test
+    void should_dropLeadingLaugh() throws Exception {
+        model.answerWith(call -> Flux.just(text("ㅋ"), text("ㅋ 들"), text("켰네요 ㅋㅋ"), end("end_turn")));
+        List<Event> events = ask(null, "야 바보야");
+        assertThat(events).extracting(Event::name).containsExactly("created", "delta", "delta", "done");
+        assertThat(getConversation(events.get(0)).at("/messages/1/content").asString()).isEqualTo("들켰네요 ㅋㅋ");
+
+        model.answerWith(call -> Flux.just(text("ㅋㅋㅋ"), end("end_turn")));
+        events = ask(null, "ㅋㅋㅋ");
+        assertThat(events).extracting(Event::name).containsExactly("created", "delta", "done");
+        assertThat(getConversation(events.get(0)).at("/messages/1/content").asString()).isEqualTo("ㅋㅋㅋ");
+    }
+
     @DisplayName("공지를 검색해 본문을 읽고, 읽은 공지를 출처로 보낸다")
     @Test
     void should_answerFromAnnouncement() throws Exception {
