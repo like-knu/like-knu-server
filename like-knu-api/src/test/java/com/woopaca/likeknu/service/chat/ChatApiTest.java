@@ -263,6 +263,17 @@ class ChatApiTest {
         ask(conversationId, "대상은?", announcement.getId());
         assertThat(model.prompts.get(0).getInstructions()).last().satisfies(question ->
                 assertThat(question.getText()).contains("학생이 보고 있는 공지").doesNotContain("바로 앞 질문"));
+
+        // 공지 없이 이어서 물어도 앞에서 보고 있던 공지를 검색하지 않고 읽을 수 있다.
+        model.answerWith(call -> call == 0 ? toolCalls(call, 1, "read_announcement", "{\"number\": 1}")
+                : Flux.just(text("맞아요."), end("end_turn")));
+        ask(conversationId, "정말?");
+        List<Message> followUp = model.prompts.get(0).getInstructions();
+        assertThat(followUp.get(1).getText()).isEqualTo("학식 뭐야?");
+        assertThat(followUp.get(3).getText()).contains("number 1, 제목 '성적 100% 장학생 모집'").endsWith("대상은?");
+        assertThat(followUp).last().satisfies(question -> assertThat(question.getText())
+                .contains("바로 앞 질문은 number 1 공지를", "[바로 앞 질문: '대상은?'.").endsWith("정말?"));
+        assertThat(toolResults(model.prompts.get(1))).singleElement().asString().contains("신청기간: 12. 28.까지");
         contentRepository.deleteAll();
         announcementRepository.delete(announcement);
         // 공지가 지워져도 이미 나눈 대화에는 물어본 공지가 남는다.

@@ -304,7 +304,11 @@ public class ChatConversationService {
                     || answer.getStatus() == ChatMessageStatus.STOPPED;
             if (question.getRole() == ChatRole.USER && answer.getRole() == ChatRole.ASSISTANT
                     && isAnswered && StringUtils.hasText(answer.getContent())) {
-                history.add(new Exchange(question.getContent(), answer.getContent()));
+                AskedAnnouncement announcement = readSources(question).stream()
+                        .findFirst()
+                        .map(AskedAnnouncement::of)
+                        .orElse(null);
+                history.add(new Exchange(question.getContent(), announcement, answer.getContent()));
             }
         }
         return history;

@@ -186,26 +186,31 @@ class ChatEvalTest {
         List<Answer> answers = new ArrayList<>();
         for (Turn turn : item.turns()) {
             if (turn.answer() != null) {
-                history.add(new Exchange(turn.question(), turn.answer()));
+                history.add(new Exchange(turn.question(), findAsked(turn), turn.answer()));
                 continue;
             }
             Answer answer = ask(item, turn, List.copyOf(history));
             answers.add(answer);
-            history.add(new Exchange(turn.question(), answer.content()));
+            history.add(new Exchange(turn.question(), findAsked(turn), answer.content()));
         }
         return answers;
     }
 
+    private AskedAnnouncement findAsked(Turn turn) {
+        Announcement announcement = announcements.get(turn.notice());
+        return announcement == null ? null : AskedAnnouncement.of(announcement);
+    }
+
     private Answer ask(ChatEvalCase item, Turn asked, List<Exchange> history) {
-        Announcement announcement = announcements.get(asked.notice());
+        AskedAnnouncement announcement = findAsked(asked);
         Long departmentId = item.department() == null ? null : departments.get(item.department()).getId();
         ChatTurn turn = new ChatTurn("평가", 1L, item.campus(), departmentId, asked.question(),
-                announcement == null ? null : AskedAnnouncement.of(announcement), history);
+                announcement, history);
         ChatUsageMeter meter = new ChatUsageMeter(ChatPrice.CLAUDE_HAIKU_5_5);
         ChatAnswer answer = new ChatAnswer(turn, meter);
         ChatToolSession session = new ChatToolSession(turn.campus(), departmentId, turn.question(), answer);
         if (announcement != null) {
-            session.askAbout(announcement.getId());
+            session.askAbout(announcement.id());
         }
         try {
             assistant.answer(turn, session, meter).doOnNext(answer::append).blockLast(ANSWER_TIMEOUT);
