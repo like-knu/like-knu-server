@@ -344,7 +344,7 @@ public class ChatTools {
     }
 
     @Tool(name = "read_attachments", description = """
-            공지에 붙은 PDF와 한글 문서의 글자를 읽는다. jpg, png 같은 이미지는 읽지 못한다. \
+            공지에 붙은 PDF, 한글, 워드, 엑셀, 파워포인트 문서와 압축 파일 안에 든 문서의 글자를 읽는다. jpg, png 같은 이미지는 읽지 못한다. \
             read_announcement로 읽은 본문에 물어본 내용이 없고, 첨부파일을 아직 읽지 않았다고 나올 때만 쓴다.""")
     public Object readAttachments(
             @ToolParam(description = "search_announcements 결과의 number") int number,

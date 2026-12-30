@@ -1,5 +1,6 @@
 package com.woopaca.likeknu.service.chat;
 
+import com.woopaca.likeknu.collector.announcement.attachment.AttachmentArchive;
 import com.woopaca.likeknu.collector.announcement.attachment.AttachmentTextReader;
 import com.woopaca.likeknu.collector.announcement.content.AnnouncementAttachment;
 import com.woopaca.likeknu.collector.announcement.content.AnnouncementBodyClient;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -29,7 +31,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * 공지에 붙은 PDF, hwp, hwpx의 글자를 읽고 저장해 둔다. 파일을 기다리는 동안 DB 연결을 잡지 않도록 트랜잭션 없이 부른다.
+ * 공지에 붙은 문서와 압축 파일 안에 든 문서의 글자를 읽고 저장해 둔다. 파일을 기다리는 동안 DB 연결을 잡지 않도록 트랜잭션 없이 부른다.
  */
 @Slf4j
 @Component
@@ -39,6 +41,7 @@ class AnnouncementAttachmentReader {
     /** 기숙사 안내처럼 긴 문서도 대부분 들어가는 길이 */
     static final int MAX_LENGTH = 15_000;
     private static final int MAX_FILES = 3;
+    private static final int MAX_UNREAD_NAMES = 20;
     /** 답변 하나가 첨부파일을 기다리는 시간 */
     private static final Duration TIME_LIMIT = Duration.ofSeconds(20);
     /** 답변이 기다리지 않게 된 뒤에도 마저 읽어 저장하는 시간 */
@@ -52,6 +55,8 @@ class AnnouncementAttachmentReader {
                     + "|(?:수상|선발|선정|입상)\\s*(?:팀|작)\\s*(?:발표|공지|공고|안내|알림)|추첨\\s*결과");
     private static final Pattern GUIDE = Pattern.compile("안내|공고|계획|일정|요강|모집");
     private static final Pattern FORM = Pattern.compile("서식|양식|신청서|지원서|동의서");
+    /** 안내문보다 표나 묶음이 많은 형식. 읽는 파일 수가 정해져 있어 신청서가 아닌 문서를 먼저 읽는다. */
+    private static final Pattern DATA = Pattern.compile("(?i)\\.(?:xlsx?|zip)\\s*$");
 
     private final AnnouncementBodyClient bodyClient;
     private final AttachmentTextReader textReader;
@@ -63,7 +68,8 @@ class AnnouncementAttachmentReader {
     private final Map<String, Mono<Reading>> running = new ConcurrentHashMap<>();
 
     static boolean isReadable(String fileName) {
-        return AttachmentTextReader.isReadable(fileName) && !PEOPLE_LIST.matcher(fileName).find();
+        return (AttachmentTextReader.isReadable(fileName) || AttachmentArchive.isArchive(fileName))
+                && !PEOPLE_LIST.matcher(fileName).find();
     }
 
     /**
@@ -168,15 +174,25 @@ class AnnouncementAttachmentReader {
         return targets.values().stream().limit(MAX_FILES).toList();
     }
 
+    /** 엑셀과 압축 파일은 이름이 같은 문서가 있어도 내용이 달라 확장자를 남긴다. */
     private static String baseName(AnnouncementAttachment attachment) {
+        if (DATA.matcher(attachment.name()).find()) {
+            return attachment.name().replaceAll("\\s", "");
+        }
         return attachment.name().replaceAll("\\.\\w+$", "").replaceAll("\\s", "");
     }
 
-    private static int order(String fileName) {
+    /** 압축 파일 안의 파일은 폴더 이름을 빼고 본다. */
+    private static int order(String path) {
+        String fileName = path.substring(path.lastIndexOf('/') + 1);
+        boolean isData = DATA.matcher(fileName).find();
         if (GUIDE.matcher(fileName).find()) {
-            return 0;
+            return isData ? 2 : 0;
         }
-        return FORM.matcher(fileName).find() ? 2 : 1;
+        if (FORM.matcher(fileName).find()) {
+            return isData ? 5 : 4;
+        }
+        return isData ? 3 : 1;
     }
 
     private Optional<String> readText(Announcement announcement, AnnouncementAttachment attachment)
@@ -184,8 +200,52 @@ class AnnouncementAttachmentReader {
         return withPermit(downloading, () -> {
             Optional<byte[]> file = bodyClient.download(announcement.getAnnouncementUrl(), attachment);
             return file.isEmpty() ? Optional.empty()
-                    : withPermit(parsing, () -> textReader.read(attachment.name(), file.get()));
+                    : withPermit(parsing, () -> AttachmentArchive.isArchive(attachment.name())
+                            ? readArchive(attachment.name(), file.get())
+                            : textReader.read(attachment.name(), file.get()));
         });
+    }
+
+    /**
+     * 압축 파일도 첨부파일 목록처럼 골라 읽는다. 폴더 이름만 '합격자 명단'이거나 캠퍼스마다 폴더를 나눈 파일이 있어 폴더까지 이름으로 쓴다.
+     * 뒷부분이 잘려도 알 수 있도록 읽지 못한 파일을 맨 앞에 적는다.
+     */
+    private Optional<String> readArchive(String archiveName, byte[] archive) {
+        try {
+            List<AnnouncementAttachment> files = AttachmentArchive.list(archive).stream()
+                    .map(path -> new AnnouncementAttachment(path, path))
+                    .toList();
+            Set<String> read = new HashSet<>();
+            StringBuilder content = new StringBuilder();
+            for (List<AnnouncementAttachment> formats : selectTargets(files)) {
+                for (AnnouncementAttachment file : formats) {
+                    if (read.contains(baseName(file))) {
+                        break;
+                    }
+                    AttachmentArchive.read(archive, file.link())
+                            .flatMap(bytes -> textReader.read(file.name(), bytes))
+                            .ifPresent(text -> {
+                                read.add(baseName(file));
+                                content.append("[압축 파일 안의 파일: ").append(file.name()).append("]\n")
+                                        .append(text).append('\n');
+                            });
+                }
+            }
+            if (content.isEmpty()) {
+                return Optional.empty();
+            }
+            String unread = files.stream()
+                    .filter(file -> !read.contains(baseName(file)))
+                    .map(AnnouncementAttachment::name)
+                    .limit(MAX_UNREAD_NAMES)
+                    .collect(Collectors.joining(", "));
+            return Optional.of((unread.isEmpty() ? "" : "(이 압축 파일에서 읽지 못한 파일: " + unread + ")\n")
+                    + content.toString().strip());
+        } catch (IOException | IllegalArgumentException exception) {
+            log.info("[AnnouncementAttachmentReader] 압축 파일 읽기 실패. fileName: {}, error: {}",
+                    archiveName, exception.toString());
+            return Optional.empty();
+        }
     }
 
     private static Optional<String> withPermit(Semaphore semaphore, PermittedTask task) throws InterruptedException {

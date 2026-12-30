@@ -12,7 +12,7 @@ final class DocumentTable {
     private static final int MAX_CELLS = 5_000;
     /** 여러 행에 걸친 칸을 행마다 다시 적는 길이. 긴 설명은 한 번만 적는다. */
     private static final int MAX_REPEATED_LENGTH = 60;
-    private static final String SAME_AS_ABOVE = "(위와 같음)";
+    static final String SAME_AS_ABOVE = "(위와 같음)";
 
     private DocumentTable() {
     }

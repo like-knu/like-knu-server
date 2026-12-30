@@ -5,9 +5,6 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.Text;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,8 +13,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
  * 한글(hwpx) 문서의 글자와 표를 읽는다. 본문이 XML로 들어 있는 압축 파일이다.
@@ -25,45 +20,27 @@ import java.util.zip.ZipInputStream;
 final class HwpxText {
 
     private static final Pattern SECTION = Pattern.compile("Contents/section(\\d+)\\.xml");
-    /** 압축을 풀었을 때 메모리를 다 쓰지 않도록 막는 크기. 공지에 붙은 문서는 대부분 1MB가 안 된다. */
-    private static final int MAX_XML_SIZE = 8 * 1024 * 1024;
 
     private HwpxText() {
     }
 
-    static String read(byte[] file) throws Exception {
-        Map<Integer, byte[]> sections = new TreeMap<>();
-        int remaining = MAX_XML_SIZE;
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(file))) {
-            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
-                Matcher section = SECTION.matcher(entry.getName());
-                if (!section.matches()) {
-                    continue;
-                }
-                byte[] xml = zip.readNBytes(remaining + 1);
-                remaining -= xml.length;
-                if (remaining < 0) {
-                    throw new IllegalArgumentException("본문이 너무 큰 문서");
-                }
-                sections.put(Integer.parseInt(section.group(1)), xml);
-            }
-        }
-        if (sections.isEmpty()) {
-            throw new IllegalArgumentException("본문이 없는 문서");
-        }
-        DocumentBuilder builder = createBuilder();
-        StringBuilder text = new StringBuilder();
-        for (byte[] xml : sections.values()) {
-            appendChildren(builder.parse(new ByteArrayInputStream(xml)).getDocumentElement(), text);
-        }
-        return text.toString();
+    static boolean matches(Map<String, byte[]> entries) {
+        return entries.keySet().stream().anyMatch(name -> SECTION.matcher(name).matches());
     }
 
-    private static DocumentBuilder createBuilder() throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        return factory.newDocumentBuilder();
+    static String read(Map<String, byte[]> entries) throws Exception {
+        Map<Integer, byte[]> sections = new TreeMap<>();
+        entries.forEach((name, xml) -> {
+            Matcher section = SECTION.matcher(name);
+            if (section.matches()) {
+                sections.put(Integer.parseInt(section.group(1)), xml);
+            }
+        });
+        StringBuilder text = new StringBuilder();
+        for (byte[] xml : sections.values()) {
+            appendChildren(ZippedXml.parse(xml), text);
+        }
+        return text.toString();
     }
 
     private static void appendChildren(Node parent, StringBuilder text) {
