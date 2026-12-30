@@ -272,8 +272,12 @@ class ChatApiTest {
         assertThat(followUp.get(1).getText()).isEqualTo("학식 뭐야?");
         assertThat(followUp.get(3).getText()).contains("number 1, 제목 '성적 100% 장학생 모집'").endsWith("대상은?");
         assertThat(followUp).last().satisfies(question -> assertThat(question.getText())
-                .contains("바로 앞 질문은 number 1 공지를", "[바로 앞 질문: '대상은?'.").endsWith("정말?"));
+                .contains("가장 최근에 보고 있던 공지: number 1, 제목 '성적 100% 장학생 모집'", "[바로 앞 질문: '대상은?'.").endsWith("정말?"));
         assertThat(toolResults(model.prompts.get(1))).singleElement().asString().contains("신청기간: 12. 28.까지");
+        model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
+        ask(conversationId, "문의처는?");
+        assertThat(model.prompts.get(0).getInstructions()).last().satisfies(question -> assertThat(question.getText())
+                .contains("가장 최근에 보고 있던 공지: number 1,", "[바로 앞 질문: '정말?'.").endsWith("문의처는?"));
         contentRepository.deleteAll();
         announcementRepository.delete(announcement);
         // 공지가 지워져도 이미 나눈 대화에는 물어본 공지가 남는다.
