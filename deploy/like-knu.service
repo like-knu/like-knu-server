@@ -11,7 +11,7 @@ StartLimitBurst=5
 [Service]
 User=jcw1031
 WorkingDirectory=/home/jcw1031
-ExecStart=/usr/bin/java -Xmx256m -Xms192m -XX:ReservedCodeCacheSize=64m -Xss512k -Djava.security.properties=/etc/like-knu.security -Dcom.sun.security.enableAIAcaIssuers=true -Dspring.profiles.active=prod -jar /home/jcw1031/like-knu.jar
+ExecStart=/usr/bin/java -Xmx256m -Xms192m -XX:ReservedCodeCacheSize=64m -XX:MetaspaceSize=256m -Xss512k -Djava.security.properties=/etc/like-knu.security -Dcom.sun.security.enableAIAcaIssuers=true -Dspring.profiles.active=prod -jar /home/jcw1031/like-knu.jar
 # 로그는 앱이 logs 폴더에 직접 남긴다.
 StandardOutput=null
 StandardError=journal
