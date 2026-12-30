@@ -20,3 +20,16 @@ document.querySelectorAll('input[data-saved]').forEach((input) => {
   input.addEventListener('input', mark);
   mark();
 });
+
+// 챗봇 답변의 **굵은 글씨**를 앱처럼 굵게 보여 준다. 글자는 HTML로 해석하지 않는다.
+document.querySelectorAll('[data-bold]').forEach((element) => {
+  const parts = element.textContent.split(/\*\*(.+?)\*\*/);
+  element.replaceChildren(...parts.map((part, index) => {
+    if (index % 2 === 0) {
+      return part;
+    }
+    const bold = document.createElement('strong');
+    bold.textContent = part;
+    return bold;
+  }));
+});

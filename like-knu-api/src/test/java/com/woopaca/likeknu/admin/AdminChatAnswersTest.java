@@ -13,6 +13,7 @@ import com.woopaca.likeknu.repository.ChatMessageRepository;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.service.chat.ChatConversationService;
 import com.woopaca.likeknu.service.chat.ChatConversationService.AnswerReview;
+import com.woopaca.likeknu.service.chat.ChatConversationService.ConversationReview;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,13 +63,12 @@ class AdminChatAnswersTest {
     @Autowired
     private ChatMessageRepository messageRepository;
 
-    private ChatConversation conversation;
+    private Device device;
 
     @BeforeEach
     void setUp() {
-        Device device = deviceRepository.save(Device.builder().id("secret-device").campus(Campus.SINGWAN)
+        device = deviceRepository.save(Device.builder().id("secret-device").campus(Campus.SINGWAN)
                 .registeredAt(LocalDateTime.now()).build());
-        conversation = conversationRepository.save(new ChatConversation(device, LocalDateTime.now()));
     }
 
     @Test
@@ -79,18 +79,15 @@ class AdminChatAnswersTest {
         answer("중지", ChatMessageStatus.STOPPED, "찾아", null);
         answer("인사", ChatMessageStatus.COMPLETED, "안녕하세요", null);
         answer("등록", ChatMessageStatus.COMPLETED, "2월 3일까지예요", SOURCES).evaluate(ChatFeedback.BAD);
-        messageRepository.save(ChatMessage.question(conversation, "만드는 중", LocalDateTime.now()));
-        messageRepository.save(ChatMessage.pendingAnswer(conversation, LocalDateTime.now()));
-        LocalDateTime longAgo = LocalDateTime.now().minusMinutes(10);
-        messageRepository.save(ChatMessage.question(conversation, "서버 꺼짐", longAgo));
-        messageRepository.save(ChatMessage.pendingAnswer(conversation, longAgo));
+        pending(newConversation(), "만드는 중", LocalDateTime.now());
+        pending(newConversation(), "서버 꺼짐", LocalDateTime.now().minusMinutes(10));
 
         assertThat(questions(ChatAnswerFilter.ALL)).containsExactly("서버 꺼짐", "등록", "인사", "중지", "실패", "장소");
         assertThat(questions(ChatAnswerFilter.BAD)).containsExactly("등록");
         assertThat(questions(ChatAnswerFilter.FAILED)).containsExactly("서버 꺼짐", "실패");
         assertThat(questions(ChatAnswerFilter.NO_SOURCE)).containsExactly("인사");
         assertThat(questions(ChatAnswerFilter.DATE_OR_AMOUNT)).containsExactly("등록");
-        assertThat(find(ChatAnswerFilter.FAILED, false)).extracting(AnswerReview::status)
+        assertThat(answers(ChatAnswerFilter.FAILED)).extracting(AnswerReview::status)
                 .containsOnly(ChatMessageStatus.FAILED);
     }
 
@@ -143,12 +140,12 @@ class AdminChatAnswersTest {
         conversationService.evaluate("secret-device", Long.valueOf(seen), ChatFeedback.BAD);
         conversationService.evaluate("secret-device", Long.valueOf(good), ChatFeedback.GOOD);
         String page = mockMvc.perform(get("/admin/chat/answers")).andReturn().getResponse().getContentAsString();
-        // 답변마다 있는 양식과 모두 확인하는 양식에 하나씩
+        // 대화마다 있는 양식과 모두 확인하는 양식에 하나씩
         assertThat(page.split("name=\"seenBadIds\" value=\"" + seen + "\"", -1)).hasSize(3);
-        assertThat(page.split("name=\"seenBadIds\"", -1)).hasSize(3);
+        assertThat(page).contains("name=\"ids\" value=\"" + String.join(",", good, late, seen) + "\"");
 
         conversationService.evaluate("secret-device", Long.valueOf(late), ChatFeedback.BAD);
-        mockMvc.perform(post("/admin/chat/answers").with(csrf()).param("ids", seen, late, good)
+        mockMvc.perform(post("/admin/chat/answers").with(csrf()).param("ids", String.join(",", good, late, seen))
                         .param("seenBadIds", seen).param("reviewed", "true"))
                 .andExpect(flash().attribute("notice", "답변 2개를 확인했어요. 그사이 바뀐 답변 1개는 표시하지 않았어요."));
 
@@ -167,16 +164,74 @@ class AdminChatAnswersTest {
                 .andExpect(content().string(containsString("편의점 &lt;b&gt;어디")))
                 .andExpect(content().string(containsString("답변 실패")))
                 .andExpect(content().string(containsString("신관캠 드림하우스")))
-                .andExpect(content().string(containsString("답변 21개")))
+                .andExpect(content().string(containsString("대화 21개")))
                 .andExpect(content().string(containsString("page=1")))
                 .andExpect(content().string(not(containsString("secret-device"))));
         mockMvc.perform(get("/admin/chat/answers?page=1")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("질문 0")));
         mockMvc.perform(get("/admin/chat/answers?filter=BAD&reviewed=true")).andExpect(status().isOk())
-                .andExpect(content().string(containsString("확인한 답변이 없어요")));
+                .andExpect(content().string(containsString("확인한 대화가 없어요")));
+    }
+
+    @Test
+    @DisplayName("공지를 보면서 한 질문에만 어떤 공지를 물었는지 보여 준다")
+    void showsAskedAnnouncement() throws Exception {
+        LocalDateTime now = LocalDateTime.now();
+        ChatConversation conversation = newConversation();
+        messageRepository.save(ChatMessage.question(conversation, "언제까지야?", """
+                [{"type": "ANNOUNCEMENT", "title": "근로장학생 <모집>", "url": "https://example.com/notice/1"}]""", now));
+        ChatMessage answer = ChatMessage.pendingAnswer(conversation, now);
+        answer.finish(ChatMessageStatus.COMPLETED, "1월 2일까지예요", SOURCES);
+        messageRepository.save(answer);
+        answer("그냥 질문", ChatMessageStatus.COMPLETED, "답변", SOURCES);
+
+        assertThat(answers(ChatAnswerFilter.ALL)).extracting(review -> review.askedAnnouncements().size())
+                .containsExactly(0, 1);
+        String page = mockMvc.perform(get("/admin/chat/answers")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(page).containsOnlyOnce("물어본 공지").containsPattern(
+                "href=\"https://example.com/notice/1\"[^>]*>근로장학생 &lt;모집&gt;</a>");
+    }
+
+    @Test
+    @DisplayName("대화의 답변을 순서대로 모두 보여 주고, 기준에 맞는 답변이 하나라도 있으면 그 대화를 고른다")
+    void showsWholeConversation() throws Exception {
+        ChatConversation conversation = newConversation();
+        Long first = answer(conversation, "첫 질문", ChatMessageStatus.COMPLETED, "답변", SOURCES).getId();
+        answer("다른 대화", ChatMessageStatus.COMPLETED, "답변", SOURCES);
+        Long failed = answer(conversation, "이어서 질문", ChatMessageStatus.FAILED, "", null).getId();
+        pending(conversation, "만드는 중", LocalDateTime.now());
+
+        assertThat(find(ChatAnswerFilter.ALL, false)).extracting(this::questionsOf).containsExactly(
+                List.of("첫 질문", "이어서 질문", "만드는 중"), List.of("다른 대화"));
+        ConversationReview found = find(ChatAnswerFilter.FAILED, false).get(0);
+        assertThat(questionsOf(found)).containsExactly("첫 질문", "이어서 질문", "만드는 중");
+        // 만들고 있는 답변은 내용을 보지 못했으므로 확인한 것으로 바꾸지 않는다.
+        assertThat(found.answerIds(false)).containsExactly(first, failed);
+        mockMvc.perform(get("/admin/chat/answers")).andExpect(content().string(containsString("답변을 만들고 있어요")));
+
+        mockMvc.perform(post("/admin/chat/answers").with(csrf()).param("ids", first + "," + failed)
+                        .param("seenBadIds", "").param("reviewed", "true"))
+                .andExpect(flash().attribute("notice", "답변 2개를 확인했어요."));
+        assertThat(questions(ChatAnswerFilter.ALL)).containsExactly("다른 대화");
+        assertThat(find(ChatAnswerFilter.ALL, true)).hasSize(1);
+    }
+
+    private ChatConversation newConversation() {
+        return conversationRepository.save(new ChatConversation(device, LocalDateTime.now()));
+    }
+
+    private void pending(ChatConversation conversation, String question, LocalDateTime now) {
+        messageRepository.save(ChatMessage.question(conversation, question, now));
+        messageRepository.save(ChatMessage.pendingAnswer(conversation, now));
     }
 
     private ChatMessage answer(String question, ChatMessageStatus status, String content, String sources) {
+        return answer(newConversation(), question, status, content, sources);
+    }
+
+    private ChatMessage answer(ChatConversation conversation, String question, ChatMessageStatus status,
+                               String content, String sources) {
         LocalDateTime now = LocalDateTime.now();
         messageRepository.save(ChatMessage.question(conversation, question, now));
         ChatMessage answer = ChatMessage.pendingAnswer(conversation, now);
@@ -185,10 +240,18 @@ class AdminChatAnswersTest {
     }
 
     private List<String> questions(ChatAnswerFilter filter) {
-        return find(filter, false).stream().map(AnswerReview::question).toList();
+        return answers(filter).stream().map(AnswerReview::question).toList();
     }
 
-    private List<AnswerReview> find(ChatAnswerFilter filter, boolean reviewed) {
-        return conversationService.findReviews(filter, reviewed, PageRequest.of(0, 20)).getContent();
+    private List<String> questionsOf(ConversationReview conversation) {
+        return conversation.answers().stream().map(AnswerReview::question).toList();
+    }
+
+    private List<AnswerReview> answers(ChatAnswerFilter filter) {
+        return find(filter, false).stream().flatMap(conversation -> conversation.answers().stream()).toList();
+    }
+
+    private List<ConversationReview> find(ChatAnswerFilter filter, boolean reviewed) {
+        return conversationService.findConversationReviews(filter, reviewed, PageRequest.of(0, 20)).getContent();
     }
 }

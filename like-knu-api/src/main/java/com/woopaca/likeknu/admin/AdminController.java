@@ -10,12 +10,14 @@ import com.woopaca.likeknu.admin.AdminShuttleService.PeriodView;
 import com.woopaca.likeknu.admin.AdminShuttleService.RouteForm;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.service.chat.ChatConversationService;
+import com.woopaca.likeknu.service.chat.ChatConversationService.ConversationReview;
 import com.woopaca.likeknu.service.chat.ChatRollout;
 import com.woopaca.likeknu.service.chat.ChatService;
 import com.woopaca.likeknu.service.chat.ChatUsageReport;
 import com.woopaca.likeknu.service.traystacking.TrayStackingNicknameService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -393,7 +395,10 @@ public class AdminController {
         model.addAttribute("filters", ChatAnswerFilter.values());
         model.addAttribute("filter", filter);
         model.addAttribute("reviewed", reviewed);
-        model.addAttribute("items", conversationService.findReviews(filter, reviewed, pageOf(page)));
+        Page<ConversationReview> items = conversationService.findConversationReviews(filter, reviewed, pageOf(page));
+        model.addAttribute("items", items);
+        model.addAttribute("pageAnswerIds", items.stream().flatMap(item -> item.answerIds(reviewed).stream()).toList());
+        model.addAttribute("pageBadIds", items.stream().flatMap(item -> item.badIds().stream()).toList());
         return "admin/chat-answers";
     }
 

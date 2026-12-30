@@ -42,17 +42,10 @@
       <th:block th:if="${item.answer() != null}">
         <p class="label">질문</p>
         <p class="content" th:text="${item.answer().question()}"></p>
+        <th:block th:replace="~{admin/parts :: sources('물어본 공지', ${item.answer().askedAnnouncements()})}"></th:block>
         <p class="label">답변</p>
         <p class="content" th:text="${item.answer().answer()}"></p>
-        <th:block th:unless="${item.answer().sources().isEmpty()}">
-          <p class="label">출처</p>
-          <ul class="sources">
-            <li th:each="source : ${item.answer().sources()}">
-              <a th:if="${source.url()}" th:href="${source.url()}" target="_blank" rel="noreferrer" th:text="${source.title()}"></a>
-              <span th:unless="${source.url()}" th:text="${source.title()}"></span>
-            </li>
-          </ul>
-        </th:block>
+        <th:block th:replace="~{admin/parts :: sources('출처', ${item.answer().sources()})}"></th:block>
         <p class="reason meta" th:text="${#temporals.format(item.answer().createdAt(), 'yyyy년 M월 d일 HH:mm') + '에 답변'}"></p>
       </th:block>
       <p class="context" th:if="${item.answer() == null}">보관 기간이 지나 질문과 답변을 볼 수 없어요.</p>
