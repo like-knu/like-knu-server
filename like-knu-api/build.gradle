@@ -19,6 +19,10 @@ jar {
 bootJar {
     enabled = true
     archiveFileName = 'like-knu.jar'
+    // 개발 서버에는 다른 환경의 비밀값을 올리지 않는다.
+    if (project.hasProperty('devServer')) {
+        exclude '**/secrets/application-prod.properties', '**/secrets/application-local*.properties'
+    }
 }
 
 tasks.named('test') {

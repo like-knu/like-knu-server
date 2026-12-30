@@ -1,4 +1,8 @@
 spring:
+  # 환경별 설정이 덮어쓸 수 있게 공통 설정을 맨 먼저 불러온다.
+  config:
+    import:
+      - classpath:secrets/application-common.properties
   # 챗봇은 secrets에서 spring.ai.model.chat=anthropic과 spring.ai.anthropic.api-key를 함께 넣은 환경에서만 켜진다.
   # 뒤에 오는 설정이 앞의 값을 덮으므로, secrets에서 바꿀 수 있게 맨 앞에 둔다.
   ai:
@@ -94,7 +98,6 @@ spring:
   config:
     import:
       - classpath:monitoring/monitoring.yml
-      - classpath:secrets/application-common.properties
   # 이미 배포된 앱이 받는 JSON과 보내는 요청이 달라지지 않게 Jackson 2의 기본 규칙을 유지한다.
   jackson:
     use-jackson2-defaults: true
