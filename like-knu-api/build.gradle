@@ -32,5 +32,21 @@ bootJar {
 }
 
 tasks.named('test') {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        excludeTags 'chatEval'
+    }
+}
+
+// 실제 AI에 물어 챗봇 답변을 채점한다. 비용이 들어 test와 따로 돌린다. 예: ./gradlew :like-knu-api:chatEval -Pruns=1 -Ponly=전과
+tasks.register('chatEval', Test) {
+    group = 'verification'
+    description = '고정한 질문으로 챗봇 답변을 평가한다.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'chatEval'
+    }
+    systemProperty 'chatEval.runs', findProperty('runs') ?: 3
+    systemProperty 'chatEval.only', findProperty('only') ?: ''
+    outputs.upToDateWhen { false }
 }

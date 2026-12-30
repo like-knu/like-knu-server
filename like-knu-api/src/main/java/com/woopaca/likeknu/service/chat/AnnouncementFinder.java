@@ -19,6 +19,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -84,6 +85,7 @@ class AnnouncementFinder {
 
     private final AnnouncementRepository announcementRepository;
     private final DepartmentRepository departmentRepository;
+    private final Clock clock;
 
     /** 쉼표로 나눈 주제는 따로 찾아 번갈아 고른다. 공지가 많은 주제가 다른 주제를 밀어내지 않게 한다. */
     Found find(String keyword, Scope scope) {
@@ -144,7 +146,7 @@ class AnnouncementFinder {
     /** "교직 신청"으로 지난 공지만 나올 때, 제목에 "선발"로 적힌 올해 공지를 놓치지 않게 "신청" 같은 말을 빼고 찾는다. */
     private List<Announcement> findRecentByCoreWords(List<List<String>> words, List<Announcement> found,
                                                      Specification<Announcement> scoped, Scope scope) {
-        LocalDate oldest = LocalDate.now().minusDays(ChatTools.OLD_DAYS);
+        LocalDate oldest = LocalDate.now(clock).minusDays(ChatTools.OLD_DAYS);
         List<List<String>> coreWords = words.stream()
                 .filter(word -> word.stream().noneMatch(IGNORED_ONGOING_WORDS::contains))
                 .toList();
