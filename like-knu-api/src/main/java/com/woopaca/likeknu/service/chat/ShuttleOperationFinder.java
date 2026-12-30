@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -55,10 +56,11 @@ class ShuttleOperationFinder {
     private final AnnouncementFinder announcementFinder;
     private final AnnouncementContentReader contentReader;
     private final AcademicCalendarRepository academicCalendarRepository;
+    private final Clock clock;
 
     Operation find(ShuttleType type, Duration timeLimit) {
         Reader reader = new Reader(System.nanoTime() + timeLimit.toNanos());
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         String keyword = type == ShuttleType.CIRCULAR_BUS ? "순환버스" : "등교버스";
         // 종료 공지 뒤에 다른 공지가 많이 올라와도 놓치지 않도록 종료 공지를 따로 찾는다.
         Optional<Found> end = findAnnouncements(keyword + " " + END_WORD, keyword, today).stream()

@@ -59,6 +59,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -104,9 +105,9 @@ class ChatApiTest {
         @Bean
         ChatAssistant chatAssistant(FakeChatModel model, ToolCallingManager toolCallingManager, ChatTools chatTools,
                                     ChatCampusTools campusTools,
-                                    @Value("classpath:prompts/chat-system.txt") Resource systemPrompt) {
+                                    @Value("classpath:prompts/chat-system.txt") Resource systemPrompt, Clock clock) {
             return ChatAssistantFactory.create(
-                    model, AnthropicChatOptions.builder(), toolCallingManager, chatTools, campusTools, systemPrompt, 5);
+                    model, AnthropicChatOptions.builder(), toolCallingManager, chatTools, campusTools, systemPrompt, 5, clock);
         }
     }
 

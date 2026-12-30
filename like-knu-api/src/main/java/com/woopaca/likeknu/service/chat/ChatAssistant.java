@@ -9,6 +9,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import reactor.core.publisher.Flux;
 
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -42,9 +43,11 @@ public class ChatAssistant {
             + "이 공지와 관련 없는 질문이면 이 공지를 언급하지 않고 평소처럼 답한다.]";
 
     private final ChatClient chatClient;
+    private final Clock clock;
 
-    public ChatAssistant(ChatClient chatClient) {
+    public ChatAssistant(ChatClient chatClient, Clock clock) {
         this.chatClient = chatClient;
+        this.clock = clock;
     }
 
     Flux<ChatResponse> answer(ChatTurn turn, ChatToolSession session, ChatUsageMeter meter) {
@@ -65,7 +68,7 @@ public class ChatAssistant {
 
     /** 매번 바뀌는 값을 시스템 프롬프트에 넣으면 캐시를 쓸 수 없어 질문 앞에 붙인다. */
     private String withContext(ChatTurn turn) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         return "[현재: %s %s, 학생 캠퍼스: %s, 요일표: %s]%s%s%n%s".formatted(ChatTools.formatDate(now.toLocalDate()),
                 now.format(TIME_FORMAT), turn.campus().getName(), listWeekdays(now.toLocalDate()),
                 describePrevious(turn), describeAsked(turn.announcement()),

@@ -12,6 +12,7 @@ import com.woopaca.likeknu.repository.MenuRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
@@ -24,6 +25,7 @@ public class MenuService {
 
     private final MenuRepository menuRepository;
     private final CafeteriaRepository cafeteriaRepository;
+    private final Clock clock;
 
     public List<CafeteriaMealListResponse> getCafeteriaMeals(Campus campus, String cafeteriaName) {
         String changedCafeteriaName = changeCafeteriaName(cafeteriaName);
@@ -36,7 +38,7 @@ public class MenuService {
                         String.format("cafeteria name does not exist [%s], on campus [%s]", changedCafeteriaName, campus.getName()))
                 );
 
-        LocalDate startDate = LocalDate.now();
+        LocalDate startDate = LocalDate.now(clock);
         LocalDate endDate = startDate.plusDays(6);
         return getPeriodCafeteriaMealList(specifiedCafeteria, startDate, endDate);
     }
@@ -57,7 +59,7 @@ public class MenuService {
                         String.format("존재하지 않는 cafeteriaId: [%s]", cafeteriaId))
                 );
 
-        LocalDate startDate = LocalDate.now();
+        LocalDate startDate = LocalDate.now(clock);
         LocalDate endDate = startDate.plusDays(6);
         return getPeriodCafeteriaMealList(specifiedCafeteria, startDate, endDate);
     }

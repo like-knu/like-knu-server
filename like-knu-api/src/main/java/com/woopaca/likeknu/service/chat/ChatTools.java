@@ -38,6 +38,7 @@ import org.springframework.util.StringUtils;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -139,6 +140,7 @@ public class ChatTools {
     private final AnnouncementRepository announcementRepository;
     private final DepartmentRepository departmentRepository;
     private final TransactionTemplate transaction;
+    private final Clock clock;
 
     public ChatTools(CafeteriaRepository cafeteriaRepository, ShuttleRepository shuttleRepository,
                      MenuService menuService, ScheduleService scheduleService,
@@ -147,7 +149,7 @@ public class ChatTools {
                      ShuttleOperationFinder shuttleOperationFinder,
                      AnnouncementRepository announcementRepository,
                      DepartmentRepository departmentRepository,
-                     PlatformTransactionManager transactionManager) {
+                     PlatformTransactionManager transactionManager, Clock clock) {
         this.cafeteriaRepository = cafeteriaRepository;
         this.shuttleRepository = shuttleRepository;
         this.menuService = menuService;
@@ -161,6 +163,7 @@ public class ChatTools {
         this.departmentRepository = departmentRepository;
         this.transaction = new TransactionTemplate(transactionManager);
         this.transaction.setReadOnly(true);
+        this.clock = clock;
     }
 
     @Tool(name = "get_meals", description = """
@@ -173,7 +176,7 @@ public class ChatTools {
             ToolContext context
     ) {
         return query(context, "학식 메뉴를 찾고 있어요", session -> {
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(clock);
             LocalDate start = StringUtils.hasText(date) ? correctYear(LocalDate.parse(date.strip()), today) : today;
             LocalDate end = start.plusDays(days == null ? 0 : Math.max(1, Math.min(days, MEAL_DAYS)) - 1L);
             LocalDate lastDate = today.plusDays(MEAL_DAYS - 1);
@@ -248,7 +251,7 @@ public class ChatTools {
             Object result = StringUtils.hasText(keyword)
                     ? searchByKeyword(keyword.strip())
                     : toSchedules(scheduleService.getMonthlySchedules(StringUtils.hasText(yearMonth)
-                    ? YearMonth.parse(yearMonth.strip()) : YearMonth.now()).schedules());
+                    ? YearMonth.parse(yearMonth.strip()) : YearMonth.now(clock)).schedules());
             session.addSource(ChatSource.of(Type.SCHEDULE, "학사일정", null));
             return result;
         });
@@ -272,7 +275,7 @@ public class ChatTools {
             ToolContext context
     ) {
         boolean isOngoing = Boolean.TRUE.equals(ongoing);
-        LocalDate since = isOngoing ? LocalDate.now().minusDays(ONGOING_DAYS) : null;
+        LocalDate since = isOngoing ? LocalDate.now(clock).minusDays(ONGOING_DAYS) : null;
         Query search = session -> {
             Campus target = campus == null ? session.campus() : campus;
             if (StringUtils.hasText(departmentName)) {
@@ -364,7 +367,7 @@ public class ChatTools {
             String original = attachment == null ? "" : attachment.getContent();
             notices.addAll(describeMismatches(original, announcement));
             String text = AnnouncementRefund.describeAttachment(
-                    original, announcement.getAnnouncementDate(), LocalDate.now());
+                    original, announcement.getAnnouncementDate(), LocalDate.now(clock));
             if (!text.equals(original)) {
                 notices.add(REFUND_NOTICE);
             }
@@ -397,7 +400,7 @@ public class ChatTools {
             String original = image == null ? "" : image.getContent();
             notices.addAll(describeMismatches(original, announcement));
             String text = AnnouncementRefund.describeAttachment(
-                    original, announcement.getAnnouncementDate(), LocalDate.now());
+                    original, announcement.getAnnouncementDate(), LocalDate.now(clock));
             if (!text.equals(original)) {
                 notices.add(REFUND_NOTICE);
             }
@@ -524,7 +527,7 @@ public class ChatTools {
                 || scope.category() != Category.DORMITORY && !DORMITORY_WORD.matcher(keyword).find()) {
             return Optional.empty();
         }
-        LocalDate oldest = LocalDate.now().minusDays(OLD_DAYS);
+        LocalDate oldest = LocalDate.now(clock).minusDays(OLD_DAYS);
         boolean isMissing = DORMITORY_APPLICANT.matcher(keyword)
                 .results()
                 .map(MatchResult::group)
@@ -547,7 +550,7 @@ public class ChatTools {
         if (found.isPartial()) {
             notices.add("검색어 전체와 맞는 공지는 없어 일부 단어만 맞는 공지를 찾았다. 물어본 공지가 맞는지 제목을 확인한다.");
         }
-        LocalDate oldest = LocalDate.now().minusDays(OLD_DAYS);
+        LocalDate oldest = LocalDate.now(clock).minusDays(OLD_DAYS);
         if (found.announcements().stream().allMatch(item -> item.getAnnouncementDate().isBefore(oldest))) {
             notices.add("이 검색어로 찾은 것은 모두 " + OLD_DAYS + "일이 넘은 지난 공지다. 검색어에 '신청', '기간', '안내'가 있으면 "
                     + "빼고 한 번 더 찾는다. 그래도 지난 공지뿐이면 현재 정보처럼 답하지 말고, 최근 공지를 찾지 못했다고 먼저 밝힌다.");
@@ -688,11 +691,11 @@ public class ChatTools {
                 .filter(Objects::nonNull)
                 .collect(Collectors.joining("\n")), announcement));
         String described = AnnouncementRefund.describe(content.getContent(), announcement.getAnnouncementDate(),
-                LocalDate.now());
+                LocalDate.now(clock));
         String describedAttachment = AnnouncementRefund.describeAttachment(
-                attachmentText, announcement.getAnnouncementDate(), LocalDate.now());
+                attachmentText, announcement.getAnnouncementDate(), LocalDate.now(clock));
         String describedImage = AnnouncementRefund.describeAttachment(
-                imageText, announcement.getAnnouncementDate(), LocalDate.now());
+                imageText, announcement.getAnnouncementDate(), LocalDate.now(clock));
         if (!Objects.equals(described, content.getContent()) || !Objects.equals(describedAttachment, attachmentText)
                 || !Objects.equals(describedImage, imageText)) {
             notices.add(REFUND_NOTICE);
@@ -899,7 +902,7 @@ public class ChatTools {
         List<String> words = Arrays.stream(keyword.split("\\s+"))
                 .filter(word -> !IGNORED_SCHEDULE_WORDS.contains(word))
                 .toList();
-        ScheduleSearchResponse found = scheduleService.searchSchedules(words.get(0), LocalDate.now());
+        ScheduleSearchResponse found = scheduleService.searchSchedules(words.get(0), LocalDate.now(clock));
         List<ScheduleDto> upcoming = filterByWords(found.upcoming(), words);
         List<ScheduleDto> past = filterByWords(found.past(), words);
         if (upcoming.isEmpty() && past.isEmpty()) {
@@ -917,7 +920,7 @@ public class ChatTools {
 
     /** "수강신청 기간"처럼 일정 이름과 띄어쓰기나 표현이 다르면 단어로 나눠 다시 찾는다. */
     private Object searchByScheduleWord(String keyword) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         ScheduleSearchResponse found = scheduleService.searchSchedules(keyword, today);
         if (!isEmpty(found)) {
             return toScheduleSearch(null, found.upcoming(), found.past());

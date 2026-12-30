@@ -6,6 +6,7 @@ import com.woopaca.likeknu.ShuttleType;
 import com.woopaca.likeknu.ChatMessageStatus;
 import com.woopaca.likeknu.MealType;
 import com.woopaca.likeknu.Tag;
+import com.woopaca.likeknu.config.ClockConfiguration;
 import com.woopaca.likeknu.entity.AcademicCalendar;
 import com.woopaca.likeknu.entity.Announcement;
 import com.woopaca.likeknu.entity.AnnouncementAttachmentContent;
@@ -69,7 +70,7 @@ import static org.mockito.Mockito.when;
 
 @DataJpaTest
 @Import({ChatTools.class, MenuService.class, ScheduleService.class, AnnouncementFinder.class,
-        ShuttleOperationFinder.class})
+        ShuttleOperationFinder.class, ClockConfiguration.class})
 class ChatToolsTest {
 
     /** MySQL 전용 SET 컬럼 때문에 H2에는 셔틀 테이블이 없다. */

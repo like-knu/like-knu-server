@@ -14,6 +14,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
 
+import java.time.Clock;
+
 /**
  * spring.ai.model.chat을 anthropic으로 설정한 환경에서만 챗봇을 켠다.
  */
@@ -26,13 +28,14 @@ public class ChatConfiguration {
             ChatModel chatModel, ToolCallingManager toolCallingManager, ChatTools chatTools,
             ChatCampusTools campusTools,
             @Value("classpath:prompts/chat-system.txt") Resource systemPrompt,
-            @Value("${spring.ai.tools.limits.max-total-tool-calls}") int maxToolCalls
+            @Value("${spring.ai.tools.limits.max-total-tool-calls}") int maxToolCalls,
+            Clock clock
     ) {
         // effort는 설정 파일로 지정할 수 없어 여기서 정한다.
         AnthropicChatOptions.Builder options = AnthropicChatOptions.builder()
                 .thinkingAdaptive()
                 .effort(OutputConfig.Effort.LOW);
         return ChatAssistantFactory.create(
-                chatModel, options, toolCallingManager, chatTools, campusTools, systemPrompt, maxToolCalls);
+                chatModel, options, toolCallingManager, chatTools, campusTools, systemPrompt, maxToolCalls, clock);
     }
 }
