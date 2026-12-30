@@ -31,7 +31,14 @@ public class ChatAssistant {
     private static final DateTimeFormatter WEEKDAY_FORMAT = DateTimeFormatter.ofPattern("M/d(E)", Locale.KOREAN);
     private static final int WEEKDAY_DAYS = 35;
 
-    private static final String FOLLOW_UP = " [이전 답변에 나온 공지를 더 물으면 그 공지를 다시 찾아 본문을 읽은 뒤에 답한다.]";
+    private static final String FOLLOW_UP = " [이전 답변에 나온 공지를 더 물으면 그 공지를 다시 찾아 본문을 읽은 뒤에 답한다. "
+            + "이전 질문에 보고 있던 공지의 number가 적혀 있으면 찾지 말고 그 number로 읽는다.]";
+
+    /** 이전 질문에 붙인다. 답변에는 공지 제목을 적지 않으므로, 이것이 없으면 이어서 물을 때 어떤 공지인지 알 수 없다. */
+    private static final String PREVIOUSLY_ASKED = "[이 질문을 할 때 보고 있던 공지: number %d, 제목 '%s', 게시일 %s]\n";
+
+    private static final String READ_PREVIOUSLY_ASKED = " [바로 앞 질문은 number %d 공지를 보면서 한 것이다. 이번 질문이 그 질문이나 "
+            + "답변에 이어지는 말이면, 검색하지 말고 read_announcement로 이 number의 본문을 읽은 뒤에 답한다.]";
 
     private static final String PREVIOUS_QUESTION = " [바로 앞 질문: '%s'. 이번 질문이 '지금도?', '왜?'처럼 짧으면 더 앞의 "
             + "대화가 아니라 바로 앞 질문과 그 답변에 대한 말이다. '지금도?'는 바로 앞 질문을 지금 다시 하는 것으로 보고 답한다.]";
@@ -64,10 +71,10 @@ public class ChatAssistant {
     Flux<ChatResponse> answer(ChatTurn turn, ChatToolSession session, ChatUsageMeter meter) {
         List<Message> messages = new ArrayList<>();
         turn.history().forEach(exchange -> {
-            messages.add(new UserMessage(exchange.question()));
+            messages.add(new UserMessage(describePreviouslyAsked(exchange.announcement(), session) + exchange.question()));
             messages.add(new AssistantMessage(exchange.answer()));
         });
-        messages.add(new UserMessage(withContext(turn)));
+        messages.add(new UserMessage(withContext(turn, session)));
 
         return chatClient.prompt()
                 .messages(messages)
@@ -78,11 +85,11 @@ public class ChatAssistant {
     }
 
     /** 매번 바뀌는 값을 시스템 프롬프트에 넣으면 캐시를 쓸 수 없어 질문 앞에 붙인다. */
-    private String withContext(ChatTurn turn) {
+    private String withContext(ChatTurn turn, ChatToolSession session) {
         LocalDateTime now = LocalDateTime.now(clock);
         return "[현재: %s %s, 학생 캠퍼스: %s, 요일표: %s]%s%s%n%s%s".formatted(ChatTools.formatDate(now.toLocalDate()),
                 now.format(TIME_FORMAT), turn.campus().getName(), listWeekdays(now.toLocalDate()),
-                describePrevious(turn), describeAsked(turn.announcement()),
+                describePrevious(turn, session), describeAsked(turn.announcement()),
                 turn.question(), isOtherLanguage(turn.question()) ? OTHER_LANGUAGE : "");
     }
 
@@ -95,7 +102,7 @@ public class ChatAssistant {
      * 짧게 이어 묻는 질문을 더 앞의 대화에 대한 것으로 오해하지 않게 바로 앞 질문을 짚어 준다.
      * 공지를 보면서 물으면 짧은 질문도 그 공지에 대한 것이므로 짚어 주지 않는다.
      */
-    private static String describePrevious(ChatTurn turn) {
+    private static String describePrevious(ChatTurn turn, ChatToolSession session) {
         List<Exchange> history = turn.history();
         if (history.isEmpty()) {
             return "";
@@ -103,9 +110,17 @@ public class ChatAssistant {
         if (turn.announcement() != null) {
             return FOLLOW_UP;
         }
-        String question = history.get(history.size() - 1).question().replaceAll("\\s+", " ");
-        return FOLLOW_UP + PREVIOUS_QUESTION.formatted(question.length() <= MAX_PREVIOUS_LENGTH
+        Exchange previous = history.get(history.size() - 1);
+        String question = previous.question().replaceAll("\\s+", " ");
+        return (previous.announcement() == null ? FOLLOW_UP
+                : READ_PREVIOUSLY_ASKED.formatted(session.numberOf(previous.announcement().id())))
+                + PREVIOUS_QUESTION.formatted(question.length() <= MAX_PREVIOUS_LENGTH
                 ? question : question.substring(0, MAX_PREVIOUS_LENGTH) + "…");
+    }
+
+    private static String describePreviouslyAsked(AskedAnnouncement announcement, ChatToolSession session) {
+        return announcement == null ? "" : PREVIOUSLY_ASKED.formatted(session.numberOf(announcement.id()),
+                announcement.title(), ChatTools.formatDate(announcement.date()));
     }
 
     private static String describeAsked(AskedAnnouncement announcement) {

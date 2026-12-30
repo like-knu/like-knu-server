@@ -17,7 +17,8 @@ import java.util.List;
 public record ChatTurn(String conversationId, Long messageId, Campus campus, Long departmentId,
                        String question, AskedAnnouncement announcement, List<Exchange> history) {
 
-    public record Exchange(String question, String answer) {
+    /** @param announcement 학생이 그 질문을 할 때 보고 있던 공지. 없으면 null */
+    public record Exchange(String question, AskedAnnouncement announcement, String answer) {
     }
 
     public record AskedAnnouncement(String id, String title, LocalDate date) {
@@ -25,6 +26,10 @@ public record ChatTurn(String conversationId, Long messageId, Campus campus, Lon
         static AskedAnnouncement of(Announcement announcement) {
             return new AskedAnnouncement(announcement.getId(), announcement.getAnnouncementTitle(),
                     announcement.getAnnouncementDate());
+        }
+
+        static AskedAnnouncement of(ChatSource source) {
+            return new AskedAnnouncement(source.id(), source.title(), source.date());
         }
     }
 }
