@@ -238,10 +238,18 @@ class ChatApiTest {
                 .contains("신청기간: 12. 28.까지", "이 공지에는 적혀 있지 않다고 답하고");
         JsonNode messages = getConversation(events.get(0)).path("messages");
         assertThat(messages.at("/0/content").asString()).isEqualTo("언제까지야?");
+        assertThat(messages.at("/0/sources")).singleElement().satisfies(asked -> {
+            assertThat(asked.path("type").asString()).isEqualTo("ANNOUNCEMENT");
+            assertThat(asked.path("id").asString()).isEqualTo(announcement.getId());
+            assertThat(asked.path("title").asString()).isEqualTo("성적 100% 장학생 모집");
+            assertThat(asked.path("url").asString()).isEqualTo("https://www.kongju.ac.kr/2");
+        });
         assertThat(messages.at("/1/sources/0/id").asString()).isEqualTo(announcement.getId());
 
         model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
-        String conversationId = ask(null, "학식 뭐야?").get(0).data().path("conversationId").asString();
+        Event created = ask(null, "학식 뭐야?").get(0);
+        String conversationId = created.data().path("conversationId").asString();
+        assertThat(getConversation(created).at("/messages/0/sources")).isEmpty();
         assertThat(model.prompts.get(0).getInstructions()).last().satisfies(question ->
                 assertThat(question.getText()).doesNotContain("학생이 보고 있는 공지"));
 
@@ -252,6 +260,9 @@ class ChatApiTest {
                 assertThat(question.getText()).contains("학생이 보고 있는 공지").doesNotContain("바로 앞 질문"));
         contentRepository.deleteAll();
         announcementRepository.delete(announcement);
+        // 공지가 지워져도 이미 나눈 대화에는 물어본 공지가 남는다.
+        assertThat(getConversation(events.get(0)).at("/messages/0/sources/0/title").asString())
+                .isEqualTo("성적 100% 장학생 모집");
         assertThat(status("POST", "/messages", deviceId,
                 "{\"content\": \"질문\", \"announcementId\": \"" + announcement.getId() + "\"}")).isEqualTo(400);
     }
