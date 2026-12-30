@@ -167,6 +167,25 @@ class DataReportServiceTest {
     }
 
     @Test
+    @DisplayName("학과 목록에 없는 학과를 제보할 수 있고, 학과 이름은 꼭 적어야 한다")
+    void reportMissingDepartment() {
+        dataReportService.report(DEVICE_ID, new DataReportRequest(DataReportTargetType.DEPARTMENT, null, null,
+                Campus.CHEONAN, DataReportReason.MISSING, "인공지능학부"));
+
+        ArgumentCaptor<DataReport> report = ArgumentCaptor.forClass(DataReport.class);
+        verify(dataReportRepository).save(report.capture());
+        assertThat(report.getValue().getTargetType()).isEqualTo(DataReportTargetType.DEPARTMENT);
+        assertThat(report.getValue().getContent()).isEqualTo("인공지능학부");
+
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(slackClient).sendMessageAsync(message.capture(), eq(SlackChannels.REPORT));
+        assertThat(message.getValue()).contains("학과 정보 제보가 들어왔어요", "천안캠 (목록에 없는 학과)", "인공지능학부");
+
+        assertRejected(new DataReportRequest(DataReportTargetType.DEPARTMENT, null, null, Campus.CHEONAN,
+                DataReportReason.MISSING, " "), "입력해 주세요");
+    }
+
+    @Test
     @DisplayName("하루 제한을 넘거나 내용이 잘못되면 저장하지 않는다")
     void reject() {
         assertRejected(request(null, Campus.YESAN, "  "), "입력해 주세요");
