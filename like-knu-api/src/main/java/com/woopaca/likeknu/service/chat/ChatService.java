@@ -22,7 +22,7 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * 답변을 만들어 앱에 스트리밍한다. AI는 앱의 연결과 따로 구독하므로 연결이 끊겨도 끝까지 만들어 저장하고,
- * 중지 요청, 시간 초과, 서버 종료 때만 멈춘다. 중지는 답변을 만드는 서버가 받아야 하므로 서버가 한 대일 때만 동작한다.
+ * 중지 요청과 시간 초과, 서버가 꺼질 때까지 끝나지 않은 경우에만 멈춘다. 중지는 답변을 만드는 서버가 받아야 하므로 서버가 한 대일 때만 동작한다.
  */
 @Slf4j
 @Service
@@ -125,6 +125,12 @@ public class ChatService {
                 .forEach(messageId -> cancel(messageId, ChatMessageStatus.STOPPED));
     }
 
+    /** 저장까지 끝나지 않은 답변의 수 */
+    int countAnswering() {
+        return answers.size();
+    }
+
+    /** {@link ChatShutdown}이 기다려도 끝나지 않은 답변을 멈춘다. */
     @PreDestroy
     void stopAll() {
         answers.keySet().forEach(messageId -> cancel(messageId, ChatMessageStatus.FAILED));

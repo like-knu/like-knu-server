@@ -71,6 +71,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
@@ -339,6 +340,27 @@ class ChatApiTest {
         assertThat(getConversation(created).at("/messages/1/content").asString()).isEqualTo("끊긴 뒤 만든 답변");
         assertThat(send("GET", "/status", deviceId).at("/data/body/latestAnswer")).isEqualTo(created.data());
         assertThat(send("GET", "/status", saveDevice()).at("/data/body/latestAnswer").isNull()).isTrue();
+    }
+
+    @DisplayName("서버를 끌 때 앱을 나간 학생의 답변도 저장할 때까지 기다린다")
+    @Test
+    void should_waitForAnswer_when_shutdown() throws Exception {
+        Sinks.Many<ChatResponse> ai = Sinks.many().unicast().onBackpressureBuffer();
+        model.answerWith(call -> ai.asFlux());
+        Event created;
+        try (InputStream body = open(null, "질문")) {
+            created = readEvent(reader(body));
+        }
+        ChatShutdown shutdown = new ChatShutdown(chatService);
+        CompletableFuture<ChatMessageStatus> statusAtEnd = new CompletableFuture<>();
+
+        shutdown.stop(() -> statusAtEnd.complete(statusOf(created)));
+        Thread.sleep(300);
+        assertThat(statusAtEnd).isNotDone();
+        ai.tryEmitNext(text("끝까지 만든 답변"));
+        ai.tryEmitComplete();
+
+        assertThat(statusAtEnd.get(3, TimeUnit.SECONDS)).isEqualTo(ChatMessageStatus.COMPLETED);
     }
 
     @DisplayName("중지하면 AI 호출을 취소하고 그때까지의 내용을 남긴다. 다른 기기는 중지할 수 없다")
