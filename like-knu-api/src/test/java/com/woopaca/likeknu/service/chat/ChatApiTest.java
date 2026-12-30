@@ -87,8 +87,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** 실제 HTTP 연결로 답변 스트리밍을 확인한다. AI만 가짜다. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"chat.answer-timeout=3s", "chat.max-concurrent=4"})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"chat.answer-timeout=3s", "chat.max-concurrent=4",
+        "chat.open-devices=" + ChatApiTest.OPERATOR_DEVICE})
 class ChatApiTest {
+
+    static final String OPERATOR_DEVICE = "00000000-0000-0000-0000-000000000001";
 
     @TestConfiguration
     static class FakeAiConfiguration {
@@ -587,6 +590,22 @@ class ChatApiTest {
         assertThat(model.prompts).hasSize(2);
     }
 
+    @DisplayName("설정에 등록한 기기는 하루 횟수를 넘겨도 질문할 수 있고 사용량은 남긴다")
+    @Test
+    void should_notLimit_when_operatorDevice() throws Exception {
+        deviceId = saveDevice(OPERATOR_DEVICE);
+        for (int i = 0; i < 30; i++) {
+            saveUsage(deviceId, ChatMessageStatus.COMPLETED, "0", 0);
+        }
+        assertThat(remainingQuestions()).isEqualTo(10);
+
+        model.answerWith(call -> Flux.just(text("답변"), end(100, 10)));
+        assertThat(ask(null, "질문")).extracting(Event::name).endsWith("done");
+        assertThat(remainingQuestions()).isEqualTo(10);
+        assertThat(usagesOf(deviceId)).hasSize(31);
+        assertThat(lastUsage().getCost()).isPositive();
+    }
+
     @DisplayName("답변에 실패하면 횟수는 돌려주고 비용은 남긴다. 실패를 되풀이하면 막는다")
     @Test
     void should_refund_when_failed() throws Exception {
@@ -712,7 +731,11 @@ class ChatApiTest {
     }
 
     private String saveDevice() {
-        return deviceRepository.save(Device.builder().id(UUID.randomUUID().toString()).campus(Campus.CHEONAN)
+        return saveDevice(UUID.randomUUID().toString());
+    }
+
+    private String saveDevice(String id) {
+        return deviceRepository.save(Device.builder().id(id).campus(Campus.CHEONAN)
                 .registeredAt(LocalDateTime.now()).build()).getId();
     }
 

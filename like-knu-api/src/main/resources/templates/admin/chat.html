@@ -10,7 +10,7 @@
   <form class="card form" th:action="@{/admin/chat/percent}" method="post">
     <p>지금 기기의 <b th:text="${percent + '%'}"></b>에 챗봇이 열려 있어요. 바꾸면 바로 적용돼요.</p>
     <p class="meta">비율을 올려도 이미 열린 기기는 계속 열려 있어요. 0%로 바꾸면 학생에게 보이지 않아요.</p>
-    <p class="meta" th:if="${openDevices > 0}" th:text="${'서버에 따로 등록한 기기 ' + openDevices + '대에는 비율과 관계없이 열려 있어요.'}"></p>
+    <p class="meta" th:if="${openDevices > 0}" th:text="${'서버에 따로 등록한 기기 ' + openDevices + '대에는 비율과 관계없이 열려 있고, 하루 질문 횟수도 제한하지 않아요.'}"></p>
     <label>공개 비율(%)
       <input type="number" name="percent" min="0" max="100" step="1" required inputmode="numeric" autocomplete="off"
              th:value="${percent}"></label>

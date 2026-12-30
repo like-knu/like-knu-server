@@ -15,7 +15,7 @@ import java.util.Set;
  * @param monthlyBudget 한 달 비용 상한(달러)
  * @param budgetStartDay 한 달 예산이 새로 시작하는 날. 그날이 없는 달은 마지막 날에 시작한다.
  * @param openPercent 챗봇을 열 기기의 비율. 어드민에서 바꾼 적이 없을 때만 쓴다.
- * @param openDevices 비율과 관계없이 챗봇을 열 기기의 ID. 운영자가 먼저 확인할 때 쓴다.
+ * @param openDevices 운영자 기기의 ID. 비율과 관계없이 챗봇을 열고 하루 횟수를 제한하지 않는다.
  */
 @ConfigurationProperties("chat")
 public record ChatProperties(Duration answerTimeout, int dailyQuestions, int maxConcurrent, int hourlyQuestionsPerIp,

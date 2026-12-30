@@ -85,8 +85,8 @@ public class ChatUsageReport {
         LocalDateTime from = firstDay(today).atStartOfDay();
         Map<LocalDate, List<DailyTotal>> totals = usageRepository.findDailyTotals(from).stream()
                 .collect(Collectors.groupingBy(DailyTotal::getDay));
-        Map<LocalDate, DailyDevices> devices = usageRepository.findDailyDevices(from, properties.dailyQuestions())
-                .stream()
+        Map<LocalDate, DailyDevices> devices = usageRepository
+                .findDailyDevices(from, properties.dailyQuestions(), properties.openDevices()).stream()
                 .collect(Collectors.toMap(DailyDevices::getDay, Function.identity()));
         return IntStream.range(0, DAYS)
                 .mapToObj(today::minusDays)
@@ -138,7 +138,7 @@ public class ChatUsageReport {
         }
     }
 
-    /** @param limitedDevices 하루 질문 횟수를 모두 쓴 기기 수 */
+    /** @param limitedDevices 하루 질문 횟수를 모두 쓴 기기 수. 횟수를 제한하지 않는 기기는 뺀다. */
     public record Day(LocalDate date, Usage usage, long devices, long limitedDevices) {
 
         public String dateText() {
