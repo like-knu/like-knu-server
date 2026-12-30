@@ -14,6 +14,8 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 만들고 있는 답변 하나. AI, 도구, 중지 요청이 서로 다른 스레드에서 부르므로 모든 상태를 잠그고 바꾼다.
@@ -24,10 +26,14 @@ class ChatAnswer {
     private static final int MAX_SUGGESTED_SOURCES = 5;
     private static final String TRUNCATED_NOTICE = "\n\n(답변이 길어 여기까지만 보여드려요.)";
 
+    /** 농담마다 'ㅋㅋ'로 시작하는데, 지시문으로 막으면 농담이 딱딱해져서 보내기 전에 지운다. */
+    private static final Pattern LEADING_LAUGH = Pattern.compile("^[ㅋㅎ~!,.\\s]+");
+
     private final Sinks.Many<ChatEvent> events = Sinks.many().unicast().onBackpressureBuffer();
     private final Disposable.Swap aiSubscription = Disposables.swap();
     private final ChatUsageMeter meter;
     private final StringBuilder content = new StringBuilder();
+    private final StringBuilder droppedLaugh = new StringBuilder();
     private final Set<ChatSource> sources = new LinkedHashSet<>();
     /** 셔틀 운행 종료 공지처럼 다른 조회에 딸려 온 공지 */
     private final Set<ChatSource> noticeSources = new LinkedHashSet<>();
@@ -112,6 +118,9 @@ class ChatAnswer {
         if (closed) {
             return null;
         }
+        if (content.isEmpty() && StringUtils.hasText(droppedLaugh)) {
+            write(droppedLaugh.toString());
+        }
         boolean isUnusable = finishReason == FinishReasonCategory.FILTERED || !StringUtils.hasText(content);
         ChatMessageStatus status = requested == ChatMessageStatus.COMPLETED && isUnusable
                 ? ChatMessageStatus.FAILED : requested;
@@ -169,6 +178,19 @@ class ChatAnswer {
 
     private void appendText(String text) {
         if (text == null || text.isEmpty()) {
+            return;
+        }
+        // 웃음소리가 여러 조각으로 나뉘어 와도 다른 말이 나올 때까지 지운다.
+        Matcher laugh = LEADING_LAUGH.matcher(text);
+        if (content.isEmpty() && laugh.find()) {
+            droppedLaugh.append(laugh.group());
+            text = text.substring(laugh.end());
+        }
+        write(text);
+    }
+
+    private void write(String text) {
+        if (text.isEmpty()) {
             return;
         }
         content.append(text);
