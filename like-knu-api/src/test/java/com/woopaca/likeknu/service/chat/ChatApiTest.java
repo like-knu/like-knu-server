@@ -291,6 +291,18 @@ class ChatApiTest {
         assertThat(messages).last().satisfies(question -> assertThat(question.getText()).contains("[바로 앞 질문: '첫 질문'."));
     }
 
+    @DisplayName("다른 언어로 물으면 그 언어로 답하라고 알리고, 영어 약자만 쓴 질문은 한국어 질문으로 본다")
+    @Test
+    void should_askForOtherLanguage() throws Exception {
+        model.answerWith(call -> Flux.just(text("답변"), end("end_turn")));
+        ask(null, "When is course registration?");
+        assertThat(model.prompts.get(0).getInstructions()).last().satisfies(question ->
+                assertThat(question.getText()).contains("When is course registration?\n[Write the entire answer"));
+
+        assertThat(List.of("食堂在哪里?", "Where is the library?")).allMatch(ChatAssistant::isOtherLanguage);
+        assertThat(List.of("LMS", "ATM?", "LMS 어디서 봐?", "ㅇㅇ", "123")).noneMatch(ChatAssistant::isOtherLanguage);
+    }
+
     @DisplayName("도구를 5번 쓰면 다음 응답은 도구 없이 답하게 하고, 그래도 요청하면 오류로 끝낸다")
     @Test
     void should_limitToolCalls() throws Exception {
