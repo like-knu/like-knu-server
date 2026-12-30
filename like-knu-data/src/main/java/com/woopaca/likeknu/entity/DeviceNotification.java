@@ -33,22 +33,31 @@ public class DeviceNotification {
     @Column(name = "pushed", nullable = false)
     private boolean pushed;
 
+    /** 기기마다 제목이 다른 알림의 제목. null이면 알림의 제목을 그대로 쓴다. */
+    @Column(name = "title", length = 100)
+    private String title;
+
     protected DeviceNotification() {
     }
 
-    private DeviceNotification(Device device, Notification notification, boolean pushed) {
+    private DeviceNotification(Device device, Notification notification, boolean pushed, String title) {
         this.device = device;
         this.notification = notification;
         this.read = false;
         this.pushed = pushed;
+        this.title = title;
     }
 
     public static DeviceNotification of(Device device, Notification notification) {
-        return new DeviceNotification(device, notification, true);
+        return new DeviceNotification(device, notification, true, null);
     }
 
-    public static DeviceNotification of(Device device, Notification notification, boolean pushed) {
-        return new DeviceNotification(device, notification, pushed);
+    public static DeviceNotification of(Device device, Notification notification, boolean pushed, String title) {
+        return new DeviceNotification(device, notification, pushed, title);
+    }
+
+    public String getTitle() {
+        return title == null ? notification.getNotificationTitle() : title;
     }
 
     public void markAsRead() {

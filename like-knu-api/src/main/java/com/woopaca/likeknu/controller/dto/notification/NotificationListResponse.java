@@ -33,7 +33,7 @@ public record NotificationListResponse(String notificationId, NotificationType t
         return NotificationListResponse.builder()
                 .notificationId(notification.getId())
                 .type(notification.getType())
-                .notificationTitle(notification.getNotificationTitle())
+                .notificationTitle(deviceNotification.getTitle())
                 .notificationBody(notification.getNotificationBody())
                 .notificationDate(notificationDate)
                 .notificationUrl(notification.getNotificationUrl())
