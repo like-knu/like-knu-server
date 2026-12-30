@@ -14,6 +14,7 @@ import java.util.List;
 
 /**
  * 기기의 하루 질문 횟수를 센다. 완료한 답변과 학생이 중지한 답변만 세고, 답변에 실패하면 돌려준다.
+ * 설정에 등록한 운영자 기기는 횟수를 제한하지 않는다. 사용량은 똑같이 남겨 예산에 넣는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -51,7 +52,11 @@ class ChatUsageLimiter {
                 .ifPresent(ChatUsage::interrupt);
     }
 
+    /** 제한하지 않는 기기는 앱에서 질문이 막히지 않게 늘 하루 횟수가 그대로 남은 것으로 알려 준다. */
     int getRemaining(String deviceId) {
+        if (properties.openDevices().contains(deviceId)) {
+            return properties.dailyQuestions();
+        }
         List<ChatUsage> today = usageRepository.findByDeviceIdAndCreatedAtGreaterThanEqual(
                 deviceId, LocalDate.now().atStartOfDay());
         LocalDateTime expiry = LocalDateTime.now().minus(ChatConversationService.ANSWER_EXPIRY);

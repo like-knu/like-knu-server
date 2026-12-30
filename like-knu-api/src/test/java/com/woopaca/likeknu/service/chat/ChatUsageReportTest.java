@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ChatUsageReportTest {
 
     private static final LocalDate TODAY = LocalDate.now();
+    private static final String OPERATOR = "operator";
 
     @Autowired
     private ChatUsageRepository usageRepository;
@@ -42,6 +43,8 @@ class ChatUsageReportTest {
         save("a", ChatMessageStatus.STOPPED, "0.02", at(0));
         save("b", ChatMessageStatus.COMPLETED, "0.03", at(0));
         save("b", ChatMessageStatus.FAILED, "0.04", at(0));
+        save(OPERATOR, ChatMessageStatus.COMPLETED, "0", at(1));
+        save(OPERATOR, ChatMessageStatus.COMPLETED, "0", at(1));
         save("a", ChatMessageStatus.COMPLETED, "0.5", at(13));
         save("a", ChatMessageStatus.COMPLETED, "7", at(14));
 
@@ -57,9 +60,11 @@ class ChatUsageReportTest {
         assertThat(today.limitedDevices()).isEqualTo(1);
         assertThat(today.usage().costText()).isEqualTo("$0.10");
         assertThat(report.todayCostText()).isEqualTo("$0.10");
-        assertThat(report.days().get(1).usage().failedPercentText()).isEqualTo("-");
+        assertThat(report.days().get(1).devices()).isEqualTo(1);
+        assertThat(report.days().get(1).limitedDevices()).isZero();
+        assertThat(report.days().get(2).usage().failedPercentText()).isEqualTo("-");
         assertThat(report.days().get(13).usage().costText()).isEqualTo("$0.50");
-        assertThat(report.period().usage().questions()).isEqualTo(5);
+        assertThat(report.period().usage().questions()).isEqualTo(7);
     }
 
     @DisplayName("비율을 바꾼 뒤의 질문만 세고, 가장 많이 쓴 날로 모두에게 열었을 때의 비용을 어림한다")
@@ -109,7 +114,7 @@ class ChatUsageReportTest {
 
     private Report report(int dailyBudget) {
         ChatProperties properties = new ChatProperties(Duration.ofSeconds(60), 2, 20, 200,
-                BigDecimal.valueOf(dailyBudget), BigDecimal.valueOf(100), 1, 0, Set.of());
+                BigDecimal.valueOf(dailyBudget), BigDecimal.valueOf(100), 1, 0, Set.of(OPERATOR));
         return new ChatUsageReport(usageRepository, messageRepository,
                 new ChatRollout(openPercentRepository, properties), properties).create();
     }
