@@ -236,7 +236,8 @@ public class ChatTools {
     }
 
     @Tool(name = "search_schedules", description = """
-            학사일정을 조회한다. 특정 일정을 물으면 keyword, 어느 달의 일정을 물으면 yearMonth를 넣는다. \
+            학사일정을 조회한다. 일정에는 날짜만 있고 몇 시까지인지는 없다. \
+            특정 일정을 물으면 keyword, 어느 달의 일정을 물으면 yearMonth를 넣는다. \
             keyword는 수강신청, 개강, 기말고사처럼 짧은 핵심 단어 하나로 넣는다.""")
     public Object searchSchedules(
             @ToolParam(required = false, description = "일정 이름의 핵심 단어") String keyword,
