@@ -19,6 +19,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -41,6 +42,16 @@ public class ChatAssistant {
             + "이 공지에 대한 질문이거나 무엇에 대한 것인지 밝히지 않은 질문이면, 검색하지 말고 read_announcement로 이 number의 "
             + "본문을 읽은 뒤에 답한다. 본문과 첨부파일에 없으면 다른 공지를 찾지 말고 이 공지에는 적혀 있지 않다고 답한다. "
             + "이 공지와 관련 없는 질문이면 이 공지를 언급하지 않고 평소처럼 답한다.]";
+
+    /** 규칙과 조회 결과가 모두 한국어라, 시스템 프롬프트에만 적으면 영어 질문에도 한국어로 답한다. */
+    private static final String OTHER_LANGUAGE = "\n[Write the entire answer in the language of the question above, not in "
+            + "Korean. Start with the answer itself and do not mention which language you use.]";
+
+    private static final Pattern HANGUL = Pattern.compile("[가-힣ㄱ-ㅎㅏ-ㅣ]");
+    private static final Pattern NON_LATIN_LETTER = Pattern.compile("[\\p{L}&&[^\\p{IsLatin}]]");
+    private static final Pattern WORD = Pattern.compile("\\p{L}+");
+    /** 'LMS'나 'ATM'처럼 한국어로 물으면서 영어 약자만 쓴 질문을 영어 질문으로 보지 않는다. */
+    private static final int MIN_FOREIGN_WORDS = 3;
 
     private final ChatClient chatClient;
     private final Clock clock;
@@ -69,10 +80,15 @@ public class ChatAssistant {
     /** 매번 바뀌는 값을 시스템 프롬프트에 넣으면 캐시를 쓸 수 없어 질문 앞에 붙인다. */
     private String withContext(ChatTurn turn) {
         LocalDateTime now = LocalDateTime.now(clock);
-        return "[현재: %s %s, 학생 캠퍼스: %s, 요일표: %s]%s%s%n%s".formatted(ChatTools.formatDate(now.toLocalDate()),
+        return "[현재: %s %s, 학생 캠퍼스: %s, 요일표: %s]%s%s%n%s%s".formatted(ChatTools.formatDate(now.toLocalDate()),
                 now.format(TIME_FORMAT), turn.campus().getName(), listWeekdays(now.toLocalDate()),
                 describePrevious(turn), describeAsked(turn.announcement()),
-                turn.question());
+                turn.question(), isOtherLanguage(turn.question()) ? OTHER_LANGUAGE : "");
+    }
+
+    static boolean isOtherLanguage(String question) {
+        return !HANGUL.matcher(question).find() && (NON_LATIN_LETTER.matcher(question).find()
+                || WORD.matcher(question).results().count() >= MIN_FOREIGN_WORDS);
     }
 
     /**

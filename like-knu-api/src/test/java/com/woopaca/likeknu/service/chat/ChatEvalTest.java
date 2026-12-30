@@ -321,6 +321,8 @@ class ChatEvalTest {
     private static Shuttle toShuttle(ShuttleType type) {
         Shuttle shuttle = Shuttle.builder().origin("천안캠퍼스").destination("공주캠퍼스").shuttleType(type)
                 .operatingDays(EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)).build();
+        // ID가 없으면 두 노선을 같은 것으로 보고 하나만 남긴다.
+        ReflectionTestUtils.setField(shuttle, "id", type.name());
         shuttle.getShuttleBuses().add(ShuttleBus.builder().busName("1호차").shuttle(shuttle).shuttleTimes(List.of(
                 new ShuttleTime(1, "천안캠퍼스", LocalTime.of(13, 30)),
                 new ShuttleTime(2, "공주캠퍼스", LocalTime.of(14, 30)))).build());
