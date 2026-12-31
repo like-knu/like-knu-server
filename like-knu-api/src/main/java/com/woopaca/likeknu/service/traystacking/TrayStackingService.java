@@ -10,10 +10,12 @@ import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingRankingRespon
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingRoundResponse;
 import com.woopaca.likeknu.entity.TrayStackingPlayer;
 import com.woopaca.likeknu.entity.TrayStackingRecord;
+import com.woopaca.likeknu.entity.TrayStackingRound;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.repository.TrayStackingPlayerRepository;
 import com.woopaca.likeknu.repository.TrayStackingRecordRepository;
+import com.woopaca.likeknu.repository.TrayStackingRoundRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +46,8 @@ public class TrayStackingService {
     private static final Duration MIN_TIME_PER_FLOOR = Duration.ofMillis(150);
     /** 사람이 쌓기 어려운 층수 */
     private static final int MAX_FLOORS = 200;
+    /** 한 기기가 하루에 남길 수 있는 판 수. 시작 요청을 계속 보내 DB를 채우지 못하게 한다. */
+    static final int MAX_DAILY_ROUNDS = 1000;
     private static final int TOP_LIMIT = 20;
     private static final int NEARBY_RANGE = 2;
     private static final int RANKING_PAGE_SIZE = 50;
@@ -51,6 +55,7 @@ public class TrayStackingService {
     private final DeviceRepository deviceRepository;
     private final TrayStackingPlayerRepository playerRepository;
     private final TrayStackingRecordRepository recordRepository;
+    private final TrayStackingRoundRepository roundRepository;
     private final TrayStackingNicknameService nicknameService;
 
     @Transactional
@@ -65,6 +70,11 @@ public class TrayStackingService {
                 .orElseGet(() -> new TrayStackingPlayer(deviceId, nicknameService.generate(deviceId)));
         player.startRound(roundId, now);
         playerRepository.save(player);
+        // 넘겨도 게임과 순위는 그대로 두고, 분석용 기록만 남기지 않는다.
+        if (roundRepository.countByDeviceIdAndStartedAtGreaterThanEqual(deviceId, now.toLocalDate().atStartOfDay())
+                < MAX_DAILY_ROUNDS) {
+            roundRepository.save(new TrayStackingRound(roundId, deviceId, now));
+        }
         return new TrayStackingRoundResponse(roundId);
     }
 
@@ -84,6 +94,7 @@ public class TrayStackingService {
                 .map(TrayStackingPlayer::getRoundStartedAt)
                 .orElseThrow(TrayStackingService::invalidRecord);
         validateRecord(floors, perfects, Duration.between(startedAt, now));
+        roundRepository.findByRoundId(roundId).ifPresent(round -> round.finish(floors, perfects, now));
 
         LocalDate weekStart = getWeekStart(now.toLocalDate());
         recordRepository.findByDeviceIdAndWeekStart(deviceId, weekStart).ifPresentOrElse(

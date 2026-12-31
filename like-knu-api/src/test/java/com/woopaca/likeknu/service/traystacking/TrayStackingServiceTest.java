@@ -7,10 +7,12 @@ import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardRe
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingLeaderboardResponse.Ranker;
 import com.woopaca.likeknu.controller.dto.traystacking.TrayStackingRankingResponse;
 import com.woopaca.likeknu.entity.Device;
+import com.woopaca.likeknu.entity.TrayStackingRound;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.external.slack.SlackClient;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.repository.TrayStackingRecordRepository;
+import com.woopaca.likeknu.repository.TrayStackingRoundRepository;
 import com.woopaca.likeknu.service.lounge.LoungeContentValidator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,7 @@ import org.springframework.context.annotation.Import;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,6 +47,9 @@ class TrayStackingServiceTest {
 
     @Autowired
     private TrayStackingRecordRepository recordRepository;
+
+    @Autowired
+    private TrayStackingRoundRepository roundRepository;
 
     @Test
     @DisplayName("순위는 한 주의 기록 중 가장 높은 것으로 매기고, 월요일에 새로 시작한다")
@@ -224,6 +230,49 @@ class TrayStackingServiceTest {
         trayStackingService.submitRecordAt("me", round, Campus.SINGWAN, 20, 0, later);
         trayStackingService.submitRecordAt("me", round, Campus.SINGWAN, 20, 0, later.plusSeconds(1));
         assertThat(recordRepository.count()).isOne();
+    }
+
+    @Test
+    @DisplayName("최고 기록이 아닌 판도 모두 남기고, 기록을 받지 못한 판은 층수를 비워 둔다")
+    void keepsEveryRound() {
+        play("me", Campus.SINGWAN, 30, 2, MONDAY);
+        play("me", Campus.SINGWAN, 10, 1, MONDAY.plusMinutes(2));
+        String roundId = trayStackingService.startRoundAt("me", MONDAY.plusMinutes(5)).roundId();
+
+        assertThat(roundRepository.findAll())
+                .extracting(TrayStackingRound::getDeviceId, TrayStackingRound::getStartedAt,
+                        TrayStackingRound::getFinishedAt, TrayStackingRound::getFloors, TrayStackingRound::getPerfects)
+                .containsExactlyInAnyOrder(
+                        tuple("me", MONDAY.minusMinutes(1), MONDAY, 30, 2),
+                        tuple("me", MONDAY.plusMinutes(1), MONDAY.plusMinutes(2), 10, 1),
+                        tuple("me", MONDAY.plusMinutes(5), null, null, null)
+                );
+
+        LocalDateTime finishedAt = MONDAY.plusMinutes(6);
+        assertRejected("me", roundId, Campus.SINGWAN, 201, 0, finishedAt);
+        assertThat(roundRepository.findByRoundId(roundId).orElseThrow().getFinishedAt()).isNull();
+
+        trayStackingService.submitRecordAt("me", roundId, Campus.SINGWAN, 5, 0, finishedAt);
+        trayStackingService.submitRecordAt("me", roundId, Campus.SINGWAN, 5, 0, finishedAt.plusSeconds(3));
+        assertThat(roundRepository.findByRoundId(roundId).orElseThrow().getFinishedAt()).isEqualTo(finishedAt);
+    }
+
+    @Test
+    @DisplayName("한 기기가 하루에 남길 수 있는 판 수를 넘기면 판은 남기지 않고 순위에만 반영한다")
+    void limitsDailyRounds() {
+        register("me");
+        LocalDateTime today = MONDAY.toLocalDate().atStartOfDay();
+        roundRepository.saveAll(IntStream.range(0, TrayStackingService.MAX_DAILY_ROUNDS)
+                .mapToObj(i -> new TrayStackingRound("round" + i, "me", today))
+                .toList());
+
+        play("me", Campus.SINGWAN, 30, 2, MONDAY);
+        assertThat(roundRepository.count()).isEqualTo(TrayStackingService.MAX_DAILY_ROUNDS);
+        assertThat(leaderboard("me", MONDAY).me().score()).isEqualTo(30);
+
+        play("other", Campus.SINGWAN, 10, 0, MONDAY);
+        play("me", Campus.SINGWAN, 10, 0, MONDAY.plusDays(1));
+        assertThat(roundRepository.count()).isEqualTo(TrayStackingService.MAX_DAILY_ROUNDS + 2);
     }
 
     private void assertRejected(String deviceId, String roundId, Campus campus, int floors, int perfects, LocalDateTime now) {
