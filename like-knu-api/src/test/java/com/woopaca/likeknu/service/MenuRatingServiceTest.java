@@ -2,6 +2,8 @@ package com.woopaca.likeknu.service;
 
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.MealType;
+import com.woopaca.likeknu.controller.dto.menu.CafeteriaMealListResponse;
+import com.woopaca.likeknu.controller.dto.menu.MealListResponse;
 import com.woopaca.likeknu.controller.dto.menu.MenuRatingRequest;
 import com.woopaca.likeknu.controller.dto.menu.MenuRatingStatusResponse;
 import com.woopaca.likeknu.entity.Device;
@@ -18,6 +20,7 @@ import org.springframework.context.annotation.Import;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -97,6 +100,31 @@ class MenuRatingServiceTest {
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> menuRatingService.toggleRating(menuId, "device-1", 6))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("식단에 메뉴별 별점을 담고, 등록된 메뉴가 없는 끼니는 그대로 둔다")
+    void addsRatingsToMeals() {
+        String unratedMenuId = entityManager.persistAndFlush(Menu.builder()
+                .menus("비빔밥")
+                .mealType(MealType.DINNER)
+                .menuDate(LocalDate.of(2026, 12, 23))
+                .build()).getId();
+        menuRatingService.updateRating(menuId, "device-1", 4);
+        menuRatingService.updateRating(menuId, "device-2", 5);
+        MealListResponse lunch = MealListResponse.builder().menuId(menuId).mealType("점심").menus("쌀밥 된장찌개").build();
+        MealListResponse dinner = MealListResponse.builder().menuId(unratedMenuId).mealType("저녁").menus("비빔밥").build();
+        MealListResponse empty = MealListResponse.empty(MealType.BREAKFAST, "08:00~09:00");
+        LocalDate date = LocalDate.of(2026, 12, 23);
+
+        assertThat(menuRatingService.addRatings(List.of(
+                new CafeteriaMealListResponse("cafeteria", "학생식당", date, List.of(empty, lunch)),
+                new CafeteriaMealListResponse("cafeteria", "학생식당", date.plusDays(1), List.of(dinner))), "device-1"))
+                .containsExactly(
+                        new CafeteriaMealListResponse("cafeteria", "학생식당", date, List.of(
+                                empty, lunch.withRating(new MenuRatingStatusResponse(4.5, 2, 4)))),
+                        new CafeteriaMealListResponse("cafeteria", "학생식당", date.plusDays(1), List.of(
+                                dinner.withRating(new MenuRatingStatusResponse(0.0, 0, null)))));
     }
 
     private void saveDevice(String id, String token) {

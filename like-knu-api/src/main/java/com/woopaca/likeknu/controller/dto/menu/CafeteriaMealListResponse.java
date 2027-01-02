@@ -12,4 +12,8 @@ public record CafeteriaMealListResponse(String cafeteriaId, String cafeteriaName
                                                List<MealListResponse> meals) {
         return new CafeteriaMealListResponse(cafeteria.getId(), cafeteria.getCafeteriaName(), date, meals);
     }
+
+    public CafeteriaMealListResponse withMeals(List<MealListResponse> meals) {
+        return new CafeteriaMealListResponse(cafeteriaId, cafeteriaName, date, meals);
+    }
 }

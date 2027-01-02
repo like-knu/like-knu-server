@@ -49,12 +49,18 @@ public class MenuControllerV2 {
 
     @GetMapping
     public ResponseDto<List<CafeteriaMealListResponse>> getMenuByCampus(
-            @RequestParam("cafeteriaId") String cafeteriaId
+            @RequestParam("cafeteriaId") String cafeteriaId,
+            @RequestParam(value = "deviceId", required = false) String deviceId
     ) {
         List<CafeteriaMealListResponse> cafeteriaMeals = menuService.getCafeteriaMealsV2(cafeteriaId);
+        // 별점을 따로 조회하는 이전 버전 앱은 deviceId를 보내지 않는다.
+        if (deviceId != null) {
+            cafeteriaMeals = menuRatingService.addRatings(cafeteriaMeals, deviceId);
+        }
         return ResponseDto.of(cafeteriaMeals);
     }
 
+    /** 별점을 식단과 함께 받지 않는 이전 버전 앱에서 쓴다. */
     @GetMapping("/{menuId}/rating")
     public ResponseDto<MenuRatingStatusResponse> getRatingStatus(
             @PathVariable("menuId") String menuId,
