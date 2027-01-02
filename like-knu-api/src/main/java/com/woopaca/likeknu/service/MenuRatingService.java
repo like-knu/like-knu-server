@@ -1,5 +1,7 @@
 package com.woopaca.likeknu.service;
 
+import com.woopaca.likeknu.controller.dto.menu.CafeteriaMealListResponse;
+import com.woopaca.likeknu.controller.dto.menu.MealListResponse;
 import com.woopaca.likeknu.controller.dto.menu.MenuRatingStatusResponse;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.entity.Menu;
@@ -7,11 +9,15 @@ import com.woopaca.likeknu.entity.MenuRating;
 import com.woopaca.likeknu.exception.BusinessException;
 import com.woopaca.likeknu.repository.DeviceRepository;
 import com.woopaca.likeknu.repository.MenuRatingRepository;
+import com.woopaca.likeknu.repository.MenuRatingRepository.GivenRating;
 import com.woopaca.likeknu.repository.MenuRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 public class MenuRatingService {
@@ -33,6 +39,29 @@ public class MenuRatingService {
     /** 앱을 처음 켠 직후처럼 아직 등록되지 않은 기기에는 내 별점 없이 평균만 보여준다. */
     public MenuRatingStatusResponse getMenuRatingStatus(String menuId, String deviceId) {
         return toStatus(findMenu(menuId), deviceId);
+    }
+
+    /** 식단에 메뉴별 별점을 담는다. 메뉴 수와 관계없이 별점을 한 번에 조회한다. */
+    public List<CafeteriaMealListResponse> addRatings(List<CafeteriaMealListResponse> cafeteriaMeals, String deviceId) {
+        List<String> menuIds = cafeteriaMeals.stream()
+                .flatMap(cafeteriaMeal -> cafeteriaMeal.meals().stream())
+                .map(MealListResponse::menuId)
+                .filter(Objects::nonNull)
+                .toList();
+        if (menuIds.isEmpty()) {
+            return cafeteriaMeals;
+        }
+
+        Map<String, List<GivenRating>> ratings = menuRatingRepository.findGivenRatings(menuIds)
+                .stream()
+                .collect(Collectors.groupingBy(GivenRating::getMenuId));
+        return cafeteriaMeals.stream()
+                .map(cafeteriaMeal -> cafeteriaMeal.withMeals(cafeteriaMeal.meals()
+                        .stream()
+                        .map(meal -> meal.menuId() == null ? meal
+                                : meal.withRating(toStatus(ratings.getOrDefault(meal.menuId(), List.of()), deviceId)))
+                        .toList()))
+                .toList();
     }
 
     /** 별점을 저장한다. 같은 요청이 여러 번 들어와도 결과가 같다. */
@@ -87,15 +116,18 @@ public class MenuRatingService {
     }
 
     private MenuRatingStatusResponse toStatus(Menu menu, String deviceId) {
-        List<MenuRating> ratings = menuRatingRepository.findByMenu(menu);
+        return toStatus(menuRatingRepository.findGivenRatings(List.of(menu.getId())), deviceId);
+    }
+
+    private static MenuRatingStatusResponse toStatus(List<GivenRating> ratings, String deviceId) {
         double averageRating = ratings.stream()
-                .mapToInt(MenuRating::getRating)
+                .mapToInt(GivenRating::getRating)
                 .average()
                 .orElse(0.0);
         Integer ownRating = ratings.stream()
-                .filter(rating -> rating.getDevice().getId().equals(deviceId))
+                .filter(rating -> rating.getDeviceId().equals(deviceId))
                 .findAny()
-                .map(MenuRating::getRating)
+                .map(GivenRating::getRating)
                 .orElse(null);
         return new MenuRatingStatusResponse(averageRating, ratings.size(), ownRating);
     }
