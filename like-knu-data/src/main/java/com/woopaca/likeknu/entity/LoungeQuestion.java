@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 
 /**
  * questionDate가 있으면 그날에만, 없으면 dayType에 맞는 요일에 돌아가며 노출한다.
+ * optionA와 optionB가 있으면 둘 중 하나를 고르는 투표 질문이다. 둘 다 있거나 둘 다 없다.
  */
 @Getter
 @Table(
@@ -44,6 +45,12 @@ public class LoungeQuestion {
     @Column(name = "question_date")
     private LocalDate questionDate;
 
+    @Column(name = "option_a", length = 20)
+    private String optionA;
+
+    @Column(name = "option_b", length = 20)
+    private String optionB;
+
     @Column(name = "active", nullable = false)
     private boolean active;
 
@@ -54,11 +61,18 @@ public class LoungeQuestion {
     }
 
     @Builder
-    public LoungeQuestion(String question, LoungeQuestionDayType dayType, LocalDate questionDate, boolean active) {
+    public LoungeQuestion(String question, LoungeQuestionDayType dayType, LocalDate questionDate,
+                          String optionA, String optionB, boolean active) {
         this.question = question;
         this.dayType = dayType;
         this.questionDate = questionDate;
+        this.optionA = optionA;
+        this.optionB = optionB;
         this.active = active;
         this.createdAt = LocalDateTime.now();
+    }
+
+    public boolean isVotable() {
+        return optionA != null && optionB != null;
     }
 }

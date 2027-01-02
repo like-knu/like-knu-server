@@ -12,9 +12,12 @@ import com.woopaca.likeknu.controller.dto.lounge.LoungeNotificationResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungePostDto;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeReactionStatusResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeReplyDto;
+import com.woopaca.likeknu.controller.dto.lounge.LoungeVoteDto;
+import com.woopaca.likeknu.controller.dto.lounge.LoungeVoteRequest;
 import com.woopaca.likeknu.controller.dto.lounge.ToggleLoungeReactionRequest;
 import com.woopaca.likeknu.service.LoungeService;
 import com.woopaca.likeknu.service.lounge.LoungeNotificationSettingService;
+import com.woopaca.likeknu.service.lounge.LoungeVoteService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class LoungeController {
 
     private final LoungeService loungeService;
+    private final LoungeVoteService loungeVoteService;
     private final LoungeNotificationSettingService loungeNotificationSettingService;
 
     @GetMapping("/posts")
@@ -96,6 +100,16 @@ public class LoungeController {
     ) {
         String deviceId = resolveDeviceId(request.deviceId(), deviceIdHeader);
         return ResponseDto.of(loungeService.toggleReaction(postId, deviceId, request.reactionType()));
+    }
+
+    @PutMapping("/questions/{questionId}/vote")
+    public ResponseDto<LoungeVoteDto> vote(
+            @PathVariable("questionId") Long questionId,
+            @RequestBody LoungeVoteRequest request,
+            @RequestHeader(name = "Device-Id", required = false) String deviceIdHeader
+    ) {
+        String deviceId = resolveDeviceId(request.deviceId(), deviceIdHeader);
+        return ResponseDto.of(loungeVoteService.vote(deviceId, questionId, request.campus(), request.choice()));
     }
 
     @PostMapping("/reports")

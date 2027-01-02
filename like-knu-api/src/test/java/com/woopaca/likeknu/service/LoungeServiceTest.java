@@ -3,6 +3,7 @@ package com.woopaca.likeknu.service;
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.LoungeFilterRuleType;
 import com.woopaca.likeknu.LoungeQuestionDayType;
+import com.woopaca.likeknu.LoungeVoteChoice;
 import com.woopaca.likeknu.LoungeReactionType;
 import com.woopaca.likeknu.LoungeReportTargetType;
 import com.woopaca.likeknu.admin.AdminLinks;
@@ -12,6 +13,8 @@ import com.woopaca.likeknu.controller.dto.lounge.LoungePreviewResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeQuestionDto;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeReactionStatusResponse;
 import com.woopaca.likeknu.controller.dto.lounge.LoungeReplyDto;
+import com.woopaca.likeknu.controller.dto.lounge.LoungeVoteDto;
+import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.entity.LoungeFilterRule;
 import com.woopaca.likeknu.entity.LoungeQuestion;
 import com.woopaca.likeknu.exception.BusinessException;
@@ -23,6 +26,7 @@ import com.woopaca.likeknu.repository.LoungePostRepository;
 import com.woopaca.likeknu.repository.LoungeQuestionRepository;
 import com.woopaca.likeknu.service.lounge.LoungeContentValidator;
 import com.woopaca.likeknu.service.lounge.LoungeQuestionSelector;
+import com.woopaca.likeknu.service.lounge.LoungeVoteService;
 import com.woopaca.likeknu.service.lounge.LoungeReplyPushService;
 import com.woopaca.likeknu.service.notification.PushNotificationService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -37,6 +41,7 @@ import org.springframework.context.annotation.Import;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -47,15 +52,18 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
 @Import({AdminLinks.class, LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class,
-        LoungeReplyPushService.class, PushNotificationService.class})
+        LoungeVoteService.class, LoungeReplyPushService.class, PushNotificationService.class})
 class LoungeServiceTest {
 
     @Autowired
     private LoungeService loungeService;
+    @Autowired
+    private LoungeVoteService loungeVoteService;
 
     @Autowired
     private LoungePostRepository loungePostRepository;
@@ -340,7 +348,7 @@ class LoungeServiceTest {
         LocalDateTime now = LocalDateTime.of(2026, 12, 23, 14, 0);
         LoungeQuestion question = saveQuestion("공강 시간에 주로 뭐 해요?", LoungeQuestionDayType.MIDWEEK, null, true);
         assertThat(loungeService.getFeedAt(Campus.SINGWAN, "viewer", now).todayQuestion())
-                .isEqualTo(new LoungeQuestionDto(question.getId(), question.getQuestion()));
+                .isEqualTo(new LoungeQuestionDto(question.getId(), question.getQuestion(), null));
 
         assertThat(loungeService.getHomePreviewAt(Campus.SINGWAN, now))
                 .isEqualTo(new LoungePreviewResponse(question.getQuestion(), List.of(), 0, false));
@@ -358,6 +366,44 @@ class LoungeServiceTest {
         assertThat(loungeService.getHomePreviewAt(Campus.SINGWAN, now.plusSeconds(2)).posts())
                 .extracting(LoungePreviewResponse.PreviewItem::question)
                 .containsExactlyInAnyOrder(question.getQuestion(), null);
+    }
+
+    @Test
+    @DisplayName("둘 중 하나를 고르는 질문은 글이 없을 때도 투표를 함께 보낸다")
+    void includesVote() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 23, 14, 0);
+        loungeQuestionRepository.save(LoungeQuestion.builder().question("여름 vs 겨울?")
+                .dayType(LoungeQuestionDayType.MIDWEEK).optionA("여름").optionB("겨울").active(true).build());
+        LoungeVoteDto expected = new LoungeVoteDto("여름", "겨울", 0, null, null);
+
+        assertThat(loungeService.getFeedAt(Campus.SINGWAN, "viewer", now).todayQuestion().vote()).isEqualTo(expected);
+        loungeService.createPostAt("writer", Campus.SINGWAN, null, "일반 글", now);
+        assertThat(loungeService.getFeedAt(Campus.ALL, null, now).todayQuestion().vote()).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("투표하고 쓴 글에는 그때 고른 선택지가 남고, 투표를 바꿔도 이미 쓴 글은 그대로다")
+    void keepsChosenOption() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 23, 23, 50);
+        LoungeQuestion question = loungeQuestionRepository.save(LoungeQuestion.builder().question("여름 vs 겨울?")
+                .dayType(LoungeQuestionDayType.MIDWEEK).optionA("여름").optionB("겨울").active(true).build());
+        Long id = question.getId();
+        when(deviceRepository.findByIdForUpdate("writer")).thenReturn(Optional.of(mock(Device.class)));
+
+        assertThat(loungeService.createPostAt("writer", Campus.SINGWAN, id, "투표 전", now.minusHours(1)).questionOption())
+                .isNull();
+        loungeVoteService.voteAt("writer", id, Campus.SINGWAN, LoungeVoteChoice.B, now);
+        assertThat(loungeService.createPostAt("writer", Campus.SINGWAN, null, "일반 글", now).questionOption()).isNull();
+        assertThat(loungeService.createPostAt("writer", Campus.SINGWAN, id, "눈이 좋아요", now.plusMinutes(1))
+                .questionOption()).isEqualTo("겨울");
+        loungeVoteService.voteAt("writer", id, Campus.SINGWAN, LoungeVoteChoice.A, now.plusMinutes(2));
+        // 자정이 지나 올려도 투표한 선택지가 남는다.
+        loungeService.createPostAt("writer", Campus.SINGWAN, id, "생각해 보니", now.plusMinutes(15));
+
+        assertThat(loungeService.getFeedAt(Campus.SINGWAN, "viewer", now.plusMinutes(20)).posts())
+                .extracting(LoungePostDto::content, LoungePostDto::questionOption)
+                .containsExactlyInAnyOrder(tuple("투표 전", null), tuple("일반 글", null),
+                        tuple("눈이 좋아요", "겨울"), tuple("생각해 보니", "여름"));
     }
 
     @Test

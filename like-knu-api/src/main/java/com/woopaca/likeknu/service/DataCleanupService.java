@@ -8,6 +8,7 @@ import com.woopaca.likeknu.repository.LoungePostRepository;
 import com.woopaca.likeknu.repository.LoungeReactionRepository;
 import com.woopaca.likeknu.repository.LoungeReplyRepository;
 import com.woopaca.likeknu.repository.LoungeReportRepository;
+import com.woopaca.likeknu.repository.LoungeVoteRepository;
 import com.woopaca.likeknu.repository.NotificationRepository;
 import com.woopaca.likeknu.repository.SuggestionRepository;
 import com.woopaca.likeknu.repository.TrayStackingNicknameReportRepository;
@@ -35,6 +36,7 @@ public class DataCleanupService {
     private final LoungeReplyRepository loungeReplyRepository;
     private final LoungeReactionRepository loungeReactionRepository;
     private final LoungeReportRepository loungeReportRepository;
+    private final LoungeVoteRepository loungeVoteRepository;
     private final NotificationRepository notificationRepository;
     private final DeviceNotificationRepository deviceNotificationRepository;
     private final DeviceRepository deviceRepository;
@@ -51,11 +53,12 @@ public class DataCleanupService {
         int replies = loungeReplyRepository.deleteByPostCreatedAtBefore(before);
         int posts = loungePostRepository.deleteByCreatedAtBefore(before);
         int reports = loungeReportRepository.deleteWithoutTarget();
+        int votes = loungeVoteRepository.deleteByVoteDateBefore(before.toLocalDate());
         // 답글 알림에는 답글 내용이 그대로 들어 있다.
         deviceNotificationRepository.deleteByTypeAndDateBefore(NotificationType.LOUNGE_REPLY, before);
         int notifications = notificationRepository.deleteByTypeAndDateBefore(NotificationType.LOUNGE_REPLY, before);
-        log.info("[DataCleanupService] 1년 지난 라운지 기록 정리. 글: {}, 답글: {}, 신고: {}, 답글 알림: {}",
-                posts, replies, reports, notifications);
+        log.info("[DataCleanupService] 1년 지난 라운지 기록 정리. 글: {}, 답글: {}, 신고: {}, 투표: {}, 답글 알림: {}",
+                posts, replies, reports, votes, notifications);
     }
 
     @Transactional

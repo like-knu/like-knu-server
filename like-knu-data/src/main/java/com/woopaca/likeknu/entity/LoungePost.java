@@ -43,6 +43,10 @@ public class LoungePost {
     @Column(name = "question", length = 60)
     private String question;
 
+    /** 글을 쓸 때 질문의 투표에서 고른 선택지. 나중에 투표를 바꿔도 그대로 둔다. 투표하지 않았으면 null */
+    @Column(name = "question_option", length = 20)
+    private String questionOption;
+
     @Column(name = "content", nullable = false, length = 120)
     private String content;
 
@@ -72,12 +76,13 @@ public class LoungePost {
 
     @Builder
     public LoungePost(String deviceId, Campus campus, String nickname, String authorToken,
-                      String question, String content, LocalDateTime createdAt) {
+                      String question, String questionOption, String content, LocalDateTime createdAt) {
         this.deviceId = deviceId;
         this.campus = campus;
         this.nickname = nickname;
         this.authorToken = authorToken;
         this.question = question;
+        this.questionOption = questionOption;
         this.content = content;
         this.createdAt = createdAt == null ? LocalDateTime.now() : createdAt;
     }

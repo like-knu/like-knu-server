@@ -29,6 +29,7 @@ import com.woopaca.likeknu.service.lounge.LoungeContentValidator;
 import com.woopaca.likeknu.service.lounge.LoungeIdentityGenerator;
 import com.woopaca.likeknu.service.lounge.LoungeQuestionSelector;
 import com.woopaca.likeknu.service.lounge.LoungeReplyPushService;
+import com.woopaca.likeknu.service.lounge.LoungeVoteService;
 import com.woopaca.likeknu.service.lounge.event.LoungeReplyCreatedEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -71,6 +72,7 @@ public class LoungeService {
     private final LoungeReportRepository loungeReportRepository;
     private final LoungeQuestionRepository loungeQuestionRepository;
     private final LoungeQuestionSelector loungeQuestionSelector;
+    private final LoungeVoteService loungeVoteService;
     private final LoungeContentValidator loungeContentValidator;
     private final LoungeReplyPushService loungeReplyPushService;
     private final ApplicationEventPublisher eventPublisher;
@@ -85,7 +87,8 @@ public class LoungeService {
         LocalDateTime since = now.minus(VISIBLE_WINDOW);
         Campus targetCampus = campus == null ? Campus.ALL : campus;
         LoungeQuestionDto todayQuestion = loungeQuestionSelector.selectFor(now.toLocalDate())
-                .map(LoungeQuestionDto::of)
+                .map(question -> LoungeQuestionDto.of(question,
+                        loungeVoteService.getVote(question, now.toLocalDate(), viewerDeviceId)))
                 .orElse(null);
 
         List<LoungePost> posts = targetCampus == Campus.ALL
@@ -243,7 +246,7 @@ public class LoungeService {
         validateDeviceId(deviceId);
         validateRegisteredDevice(deviceId);
         validateConcreteCampus(campus);
-        String question = questionId == null ? null : findActiveQuestion(questionId);
+        LoungeQuestion question = questionId == null ? null : findActiveQuestion(questionId);
         String content = loungeContentValidator.normalizeAndValidate(rawContent, MAX_POST_LENGTH);
 
         loungePostRepository.findFirstByDeviceIdOrderByCreatedAtDescIdDesc(deviceId)
@@ -254,7 +257,9 @@ public class LoungeService {
                 .campus(campus)
                 .nickname(LoungeIdentityGenerator.generateNickname(deviceId, now.toLocalDate()))
                 .authorToken(LoungeIdentityGenerator.generateAuthorToken(deviceId))
-                .question(question)
+                .question(question == null ? null : question.getQuestion())
+                .questionOption(question == null ? null
+                        : loungeVoteService.findChosenOption(question, deviceId, now.toLocalDate()).orElse(null))
                 .content(content)
                 .createdAt(now)
                 .build());
@@ -263,9 +268,8 @@ public class LoungeService {
     }
 
     /** 자정 직전에 답을 쓰기 시작한 경우도 있어, 오늘 질문이 아니어도 사용 중인 질문이면 허용한다. */
-    private String findActiveQuestion(Long questionId) {
+    private LoungeQuestion findActiveQuestion(Long questionId) {
         return loungeQuestionRepository.findByIdAndActiveTrue(questionId)
-                .map(LoungeQuestion::getQuestion)
                 .orElseThrow(() -> new BusinessException("지금은 답할 수 없는 질문이에요. 질문을 지우고 다시 등록해 주세요."));
     }
 

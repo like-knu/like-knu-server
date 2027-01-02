@@ -3,6 +3,7 @@ package com.woopaca.likeknu.service;
 import com.woopaca.likeknu.Campus;
 import com.woopaca.likeknu.LoungeReactionType;
 import com.woopaca.likeknu.LoungeReportTargetType;
+import com.woopaca.likeknu.LoungeVoteChoice;
 import com.woopaca.likeknu.NotificationType;
 import com.woopaca.likeknu.entity.Device;
 import com.woopaca.likeknu.entity.DeviceNotification;
@@ -10,6 +11,7 @@ import com.woopaca.likeknu.entity.LoungePost;
 import com.woopaca.likeknu.entity.LoungeReaction;
 import com.woopaca.likeknu.entity.LoungeReply;
 import com.woopaca.likeknu.entity.LoungeReport;
+import com.woopaca.likeknu.entity.LoungeVote;
 import com.woopaca.likeknu.entity.Notification;
 import com.woopaca.likeknu.entity.Suggestion;
 import com.woopaca.likeknu.entity.TrayStackingNicknameReport;
@@ -46,11 +48,16 @@ class DataCleanupServiceTest {
         LoungeRecords kept = persistLounge(recent);
         Notification otherType = persistNotification(NotificationType.KEYWORD_MATCH, expired);
 
+        LoungeVote oldVote = persistVote("old-voter", expired);
+        LoungeVote keptVote = persistVote("recent-voter", recent);
+
         cleanupService.deleteExpiredLounge();
 
         assertThat(old.exists()).containsOnly(false);
         assertThat(kept.exists()).containsOnly(true);
         assertThat(entityManager.find(Notification.class, otherType.getId())).isNotNull();
+        assertThat(entityManager.find(LoungeVote.class, oldVote.getId())).isNull();
+        assertThat(entityManager.find(LoungeVote.class, keptVote.getId())).isNotNull();
     }
 
     @DisplayName("마지막 이용일부터 3년이 지난 기기와 3년이 지난 문의, 닉네임 신고를 지운다")
@@ -102,6 +109,11 @@ class DataCleanupServiceTest {
         Device device = persistDevice("device-" + post.getId(), createdAt, createdAt);
         entityManager.persist(DeviceNotification.of(device, notification));
         return new LoungeRecords(post, reply, reaction, postReport, replyReport, notification);
+    }
+
+    private LoungeVote persistVote(String deviceId, LocalDateTime createdAt) {
+        return entityManager.persist(LoungeVote.builder().questionId(1L).deviceId(deviceId)
+                .campus(Campus.CHEONAN).choice(LoungeVoteChoice.A).createdAt(createdAt).build());
     }
 
     private LoungeReport persistReport(LoungeReportTargetType targetType, Long targetId) {
