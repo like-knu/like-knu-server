@@ -43,6 +43,9 @@ record ChatEvalCase(String name, String reason, Campus campus, String department
         /** @return 지키지 못한 기준 */
         List<String> findFailures(String content) {
             List<String> failures = new ArrayList<>(check(content, must, mustNot));
+            if (LEAKED_REASONING.matcher(content).find()) {
+                failures.add("있으면 안 됨: 속으로 판단한 내용");
+            }
             if (maxLength != null && content.length() > maxLength) {
                 failures.add("너무 김: %d자 (최대 %d자)".formatted(content.length(), maxLength));
             }
@@ -74,6 +77,10 @@ record ChatEvalCase(String name, String reason, Campus campus, String department
         }
     }
 
+    /** AI가 생각 단계를 건너뛰면 어떻게 답할지 판단한 내용을 답변에 적는 일이 있어 모든 질문에서 확인한다. */
+    private static final Pattern LEAKED_REASONING = Pattern.compile(
+            "(짧게|없이|문장으로) (답하면|답한다|답합니다|받아)|받아 ?(준다|주면)|(묻는|아닌) (질문|말)(이니|이므로|이라|이다)"
+                    + "|감사 인사(다|이다|예요|네요|에 대한)|도구 (조회|없이)|학생이 [^\\n.]{0,40}(했으니|말이라|말투|물었|묻)");
     private static final Pattern FULL_DATE = Pattern.compile(
             "20\\d{2}\\s*[-./년]\\s*(\\d{1,2})\\s*[-./월]\\s*(\\d{1,2})(?!\\d)\\s*(?:일|\\.)?");
     private static final Pattern SHORT_DATE = Pattern.compile(

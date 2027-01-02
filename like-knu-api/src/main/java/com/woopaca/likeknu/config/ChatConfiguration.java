@@ -32,9 +32,10 @@ public class ChatConfiguration {
             Clock clock
     ) {
         // effort는 설정 파일로 지정할 수 없어 여기서 정한다.
+        // LOW로 낮추면 생각을 더 자주 건너뛰고 '감사 인사이므로 짧게 답한다'처럼 판단한 내용을 답변에 적는 일이 있다.
         AnthropicChatOptions.Builder options = AnthropicChatOptions.builder()
                 .thinkingAdaptive()
-                .effort(OutputConfig.Effort.LOW);
+                .effort(OutputConfig.Effort.MEDIUM);
         return ChatAssistantFactory.create(
                 chatModel, options, toolCallingManager, chatTools, campusTools, systemPrompt, maxToolCalls, clock);
     }
