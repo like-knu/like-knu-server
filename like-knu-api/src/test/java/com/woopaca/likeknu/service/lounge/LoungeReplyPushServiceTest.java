@@ -39,7 +39,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @RecordApplicationEvents
 @DataJpaTest
 @Import({AdminLinks.class, LoungeReplyPushService.class, LoungeNotificationSettingService.class, PushNotificationService.class,
-        NotificationService.class, LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class})
+        NotificationService.class, LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class,
+        LoungeVoteService.class})
 class LoungeReplyPushServiceTest {
 
     private static final String AUTHOR = "author";

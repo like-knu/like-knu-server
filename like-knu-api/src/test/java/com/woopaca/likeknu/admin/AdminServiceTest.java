@@ -18,6 +18,7 @@ import com.woopaca.likeknu.repository.ReleaseVersionRepository;
 import com.woopaca.likeknu.service.LoungeService;
 import com.woopaca.likeknu.service.lounge.LoungeContentValidator;
 import com.woopaca.likeknu.service.lounge.LoungeQuestionSelector;
+import com.woopaca.likeknu.service.lounge.LoungeVoteService;
 import com.woopaca.likeknu.service.lounge.LoungeReplyPushService;
 import com.woopaca.likeknu.service.notification.PushNotificationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +45,7 @@ import static org.mockito.Mockito.verify;
 
 @DataJpaTest
 @Import({AdminLinks.class, AdminReportService.class, AdminBannerService.class, AdminVersionService.class,
-        LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class,
+        LoungeService.class, LoungeContentValidator.class, LoungeQuestionSelector.class, LoungeVoteService.class,
         LoungeReplyPushService.class, PushNotificationService.class})
 class AdminServiceTest {
 
